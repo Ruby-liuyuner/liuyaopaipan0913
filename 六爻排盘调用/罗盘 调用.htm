@@ -52,6 +52,26 @@
             gap: 0.5rem;
         }
 
+        .compass-controls-below .layer-toolbar-label,
+        .compass-controls-below .layer-help-label {
+            font-size: 0.65rem;
+        }
+
+        .compass-controls-below .layer-visibility-chip,
+        .compass-controls-below .layer-help-link {
+            font-size: 0.68rem;
+            padding: 0.1rem 0.08rem 0.12rem;
+        }
+
+        .compass-controls-below .layer-visibility-row {
+            gap: 0.28rem 0.4rem;
+        }
+
+        .compass-controls-below .layer-help-grid,
+        .compass-controls-below .layer-help-links-row {
+            gap: 0.28rem 0.4rem;
+        }
+
         .page-title {
             font-size: 1.25rem;
             font-weight: 400;
@@ -3106,6 +3126,17 @@
             return /Android|webOS|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
         }
 
+        function isAppleMobile() {
+            const ua = navigator.userAgent || '';
+            if (/iPhone|iPad|iPod/i.test(ua)) return true;
+            return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+        }
+
+        function iosNeedsOrientationPermission() {
+            const DO = window.DeviceOrientationEvent;
+            return !!(DO && typeof DO.requestPermission === 'function');
+        }
+
         function quaternionToHeading(q) {
             const x = q[0];
             const y = q[1];
@@ -3324,16 +3355,18 @@
             }
 
             function stopListening() {
-                window.removeEventListener('deviceorientation', onOrientation, true);
-                window.removeEventListener('deviceorientationabsolute', onOrientation, true);
+                window.removeEventListener('deviceorientation', onOrientation, false);
+                window.removeEventListener('deviceorientationabsolute', onOrientation, false);
                 stopAbsOrientationSensor();
             }
 
             function startListening() {
                 stopListening();
-                window.addEventListener('deviceorientation', onOrientation, true);
-                window.addEventListener('deviceorientationabsolute', onOrientation, true);
-                startAbsOrientationSensor();
+                window.addEventListener('deviceorientation', onOrientation, false);
+                if (!isAppleMobile()) {
+                    window.addEventListener('deviceorientationabsolute', onOrientation, false);
+                    startAbsOrientationSensor();
+                }
             }
 
             async function requestOrientationPermission() {
@@ -3397,10 +3430,7 @@
                 }
                 if (requestPerm) {
                     const ok = await requestOrientationPermission();
-                    if (!ok) {
-                        openCompassHelpModal();
-                        return false;
-                    }
+                    if (!ok) return false;
                 }
                 active = true;
                 startListening();
@@ -3454,34 +3484,34 @@
             initSimulateControls();
             applyDialRotation();
 
-            const needsGesture =
-                window.DeviceOrientationEvent
-                && typeof window.DeviceOrientationEvent.requestPermission === 'function';
+            let iosOrientGranted = false;
 
-            const bindGestureBootstrap = (el) => {
-                if (!el) return;
-                const handler = () => bootstrapOrientationFromUserGesture();
-                el.addEventListener('pointerdown', handler, { passive: true });
-                el.addEventListener('touchstart', handler, { passive: true });
-            };
-
-            async function bootCompassFollowing() {
-                if (needsGesture) {
-                    try {
-                        const granted = await requestOrientationPermission();
-                        if (granted) {
-                            await setFollowing(true, { requestPerm: false });
-                            return;
-                        }
-                    } catch (_) { /* 无用户手势时 iOS 会拒绝，下面用首次触摸静默重试 */ }
-                    const retry = () => bootstrapOrientationFromUserGesture();
-                    document.addEventListener('touchstart', retry, { once: true, passive: true });
-                    document.addEventListener('pointerdown', retry, { once: true, passive: true });
-                } else {
-                    await setFollowing(true, { requestPerm: false });
-                }
+            function enableCompassFollowing() {
+                active = true;
+                startListening();
+                applyDialRotation();
             }
-            bootCompassFollowing();
+
+            function requestIosOrientationFromUserGesture() {
+                if (!iosNeedsOrientationPermission() || iosOrientGranted) return;
+                const DO = window.DeviceOrientationEvent;
+                DO.requestPermission()
+                    .then((state) => {
+                        if (state !== 'granted') return;
+                        iosOrientGranted = true;
+                        enableCompassFollowing();
+                    })
+                    .catch(() => { /* 等待下次触摸 */ });
+            }
+
+            if (iosNeedsOrientationPermission()) {
+                enableCompassFollowing();
+                const onUserGestureForIos = () => requestIosOrientationFromUserGesture();
+                document.addEventListener('touchend', onUserGestureForIos, { passive: true });
+                document.addEventListener('click', onUserGestureForIos, { passive: true });
+            } else {
+                enableCompassFollowing();
+            }
 
             return api;
         }
