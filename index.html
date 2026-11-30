@@ -6,14 +6,14 @@
 	<title>六爻排盘工具</title>
 	<!-- Firebase SDK 已移除，使用 Supabase -->
 	<style>
-		:root { color-scheme: light dark; }
+		:root { color-scheme: light; }
 		* { box-sizing: border-box; }
-		body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif; margin: 0; padding: 20px; line-height: 1.6; }
+		body { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif; margin: 0; padding: 20px; line-height: 1.6; color: #333; background: #f3f4f6; }
 		h1 { margin: 20px 0; color: #333; text-align: center; }
-		.card { background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 20px; margin: 10px -10px; }
+		.card { background: white; color: #333; color-scheme: light; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 20px; margin: 10px -10px; }
 		.kv { display: grid; grid-template-columns: 60px 1fr; gap: 2px; }
 		.kv .k { color: #6b7280; }
-		.kv .v { min-width: 0; }
+		.kv .v { min-width: 0; color: #374151; }
 		
 		/* 简单行（问事、时间等）居中对齐 */
 		.kv .k:first-child,
@@ -311,6 +311,46 @@
 		.time-ctrl { font-size: 12px; color: #888; margin-top: 6px; }
 		.time-ctrl input[type="radio"] { margin-right: 4px; }
 		.time-ctrl label { margin-right: 12px; cursor: pointer; }
+
+		/* 时间源：实时 / 手动阳历 / 手动农历 */
+		.time-source-ctrl {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 8px 10px;
+			font-size: 13px;
+			color: #374151;
+		}
+		.time-source-option {
+			display: inline-flex;
+			align-items: center;
+			gap: 6px;
+			padding: 6px 11px;
+			border: 1px solid #d1d5db;
+			border-radius: 8px;
+			background: #f9fafb;
+			color: #374151;
+			cursor: pointer;
+			user-select: none;
+			line-height: 1.3;
+		}
+		.time-source-option input[type="radio"] {
+			accent-color: #2563eb;
+			width: 16px;
+			height: 16px;
+			margin: 0;
+			flex-shrink: 0;
+		}
+		.time-source-option:has(input:checked) {
+			border-color: #2563eb;
+			background: #eff6ff;
+			color: #1e40af;
+			font-weight: 600;
+		}
+		#nowText {
+			font-size: 13px;
+			color: #374151;
+		}
 		
 		/* 电脑全屏显示 - 一行显示所有按钮 */
 		@media (min-width: 768px) {
@@ -1447,13 +1487,19 @@
 			</div>
 			<div class="k">时间</div><div class="v" id="nowText">—</div>
 			<div class="k">&nbsp;</div> <!-- 时间源 -->
-			<div class="v">
-				<input type="radio" id="realtimeToggle" name="timeSource" value="realtime" checked>
-				<label for="realtimeToggle">实时</label>
-				<input type="radio" id="manualToggle" name="timeSource" value="manual">
-				<label for="manualToggle">手动(阳历)</label>
-				<input type="radio" id="lunarToggle" name="timeSource" value="lunar">
-				<label for="lunarToggle">手动(农历)</label>
+			<div class="v time-source-ctrl">
+				<label class="time-source-option" for="realtimeToggle">
+					<input type="radio" id="realtimeToggle" name="timeSource" value="realtime" checked>
+					<span>实时</span>
+				</label>
+				<label class="time-source-option" for="manualToggle">
+					<input type="radio" id="manualToggle" name="timeSource" value="manual">
+					<span>手动(阳历)</span>
+				</label>
+				<label class="time-source-option" for="lunarToggle">
+					<input type="radio" id="lunarToggle" name="timeSource" value="lunar">
+					<span>手动(农历)</span>
+				</label>
 			</div>
 			<div class="k"></div>
 			<div class="v">
