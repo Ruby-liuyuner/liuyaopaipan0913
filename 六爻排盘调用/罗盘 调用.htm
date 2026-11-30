@@ -253,29 +253,13 @@
         }
 
         .layer-visibility-row {
-            display: grid;
-            width: 100%;
-            max-width: 31rem;
-            column-gap: 0.28rem;
-            row-gap: 0.16rem;
-            justify-items: stretch;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
             align-items: center;
-        }
-
-        .layer-visibility-row.cols-4 {
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-        }
-
-        .layer-visibility-row.cols-3 {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-
-        .layer-visibility-row .layer-visibility-chip {
-            justify-self: center;
-            width: 100%;
-            max-width: 7.4rem;
-            overflow: hidden;
-            text-overflow: ellipsis;
+            gap: 0.12rem 0.32rem;
+            width: auto;
+            max-width: 100%;
         }
 
         .compass-orient-prompt {
@@ -2984,7 +2968,7 @@
             let ti = 0;
             LAYER_TOGGLE_ROW_SIZES.forEach((rowSize) => {
                 const row = document.createElement('div');
-                row.className = `layer-visibility-row cols-${rowSize}`;
+                row.className = 'layer-visibility-row';
                 for (let j = 0; j < rowSize && ti < toggleLayers.length; j++, ti++) {
                     const def = toggleLayers[ti];
                     const btn = document.createElement('button');
@@ -3150,8 +3134,10 @@
             if (e.webkitCompassHeading != null && Number.isFinite(e.webkitCompassHeading)) {
                 return normHeadingDeg(e.webkitCompassHeading);
             }
-            if (e.alpha == null || !Number.isFinite(e.alpha)) return null;
-            return normHeadingDeg(360 - e.alpha);
+            if (e.absolute === true && e.alpha != null && Number.isFinite(e.alpha)) {
+                return normHeadingDeg(360 - e.alpha);
+            }
+            return null;
         }
 
         const COMPASS_LOCK_SVG_OPEN =
@@ -3179,6 +3165,8 @@
             let manualHeading = 0;
             let locked = false;
             let lockedHeading = 0;
+            let orientBootstrapped = false;
+            const needsOrientGesture = iosNeedsOrientationPermission();
             let simulateActive = false;
             let simSliderDragging = false;
             let simSlider = null;
@@ -3257,7 +3245,11 @@
                     'transform',
                     `rotate(${(-h).toFixed(2)} ${CX} ${CY})`
                 );
-                degreeEl.textContent = formatDegreeOneDecimal(h);
+                if (needsOrientGesture && !orientBootstrapped && !locked && sensorTicks === 0) {
+                    degreeEl.textContent = '轻触授权';
+                } else {
+                    degreeEl.textContent = formatDegreeOneDecimal(h);
+                }
                 syncSimSliderFromHeading();
                 syncJiugongLabelsUpright(h);
             }
@@ -3349,22 +3341,23 @@
             });
 
             function onOrientation(e) {
+                if (locked) return;
                 const h = readHeadingFromOrientationEvent(e);
                 if (h == null) return;
                 applySensorHeading(h);
             }
 
             function stopListening() {
-                window.removeEventListener('deviceorientation', onOrientation, false);
-                window.removeEventListener('deviceorientationabsolute', onOrientation, false);
+                window.removeEventListener('deviceorientation', onOrientation, true);
+                window.removeEventListener('deviceorientationabsolute', onOrientation, true);
                 stopAbsOrientationSensor();
             }
 
             function startListening() {
                 stopListening();
-                window.addEventListener('deviceorientation', onOrientation, false);
+                window.addEventListener('deviceorientation', onOrientation, true);
+                window.addEventListener('deviceorientationabsolute', onOrientation, true);
                 if (!isAppleMobile()) {
-                    window.addEventListener('deviceorientationabsolute', onOrientation, false);
                     startAbsOrientationSensor();
                 }
             }
@@ -3430,7 +3423,10 @@
                 }
                 if (requestPerm) {
                     const ok = await requestOrientationPermission();
-                    if (!ok) return false;
+                    if (!ok) {
+                        if (needsOrientGesture) showOrientPrompt('请允许使用方向传感器，盘面才会随手机转动');
+                        return false;
+                    }
                 }
                 active = true;
                 startListening();
@@ -3441,8 +3437,10 @@
             }
 
             async function bootstrapOrientationFromUserGesture() {
-                if (locked) return;
-                await setFollowing(true);
+                if (orientBootstrapped || locked) return;
+                orientBootstrapped = true;
+                const ok = await setFollowing(true);
+                if (!ok) orientBootstrapped = false;
                 hideOrientPrompt();
             }
 
@@ -3484,33 +3482,14 @@
             initSimulateControls();
             applyDialRotation();
 
-            let iosOrientGranted = false;
-
-            function enableCompassFollowing() {
-                active = true;
-                startListening();
-                applyDialRotation();
-            }
-
-            function requestIosOrientationFromUserGesture() {
-                if (!iosNeedsOrientationPermission() || iosOrientGranted) return;
-                const DO = window.DeviceOrientationEvent;
-                DO.requestPermission()
-                    .then((state) => {
-                        if (state !== 'granted') return;
-                        iosOrientGranted = true;
-                        enableCompassFollowing();
-                    })
-                    .catch(() => { /* 等待下次触摸 */ });
-            }
-
-            if (iosNeedsOrientationPermission()) {
-                enableCompassFollowing();
-                const onUserGestureForIos = () => requestIosOrientationFromUserGesture();
-                document.addEventListener('touchend', onUserGestureForIos, { passive: true });
-                document.addEventListener('click', onUserGestureForIos, { passive: true });
+            if (needsOrientGesture) {
+                const onFirstGesture = () => {
+                    bootstrapOrientationFromUserGesture();
+                };
+                window.addEventListener('touchstart', onFirstGesture, { capture: true, passive: true });
+                document.body.addEventListener('pointerdown', onFirstGesture, { passive: true });
             } else {
-                enableCompassFollowing();
+                setFollowing(true, { requestPerm: false });
             }
 
             return api;
