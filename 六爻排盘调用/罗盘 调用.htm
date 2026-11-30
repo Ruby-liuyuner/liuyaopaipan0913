@@ -7,6 +7,7 @@
     <title>罗盘</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
+        .hidden { display: none !important; }
 
         html {
             overflow-y: auto;
@@ -26,6 +27,29 @@
             padding: max(0.65rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
             overflow-y: auto;
             overflow-x: hidden;
+        }
+
+        .luopan-back {
+            align-self: flex-start;
+            width: min(98vw, 640px);
+            margin: 0 0 0.35rem;
+            font-size: 0.78rem;
+            color: rgba(255, 255, 255, 0.72);
+            text-decoration: none;
+            padding: 0.2rem 0;
+        }
+
+        .luopan-back:active {
+            color: #fff;
+        }
+
+        .compass-controls-below {
+            width: min(98vw, 640px);
+            margin-top: 1.65rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.5rem;
         }
 
         .page-title {
@@ -260,11 +284,14 @@
             }
             .compass-viewport {
                 width: min(96vw, 100%);
-                height: min(92vw, 78vh);
-                max-height: 78vh;
+                height: min(108vw, 84vh);
+                max-height: 84vh;
             }
             .compass-orient-row {
                 width: min(96vw, 100%);
+            }
+            .compass-controls-below {
+                margin-top: 2rem;
             }
         }
 
@@ -572,6 +599,7 @@
     </style>
 </head>
 <body>
+    <a class="luopan-back hidden" id="luopan-back" href="../index.html">← 返回排盘</a>
     <div class="layer-toolbar-wrap layer-toolbar-top" aria-label="罗盘预设">
         <div class="layer-toolbar-row" id="layer-toolbar-main"></div>
     </div>
@@ -592,21 +620,30 @@
         </div>
     </div>
 
-    <div class="layer-toolbar-wrap" aria-label="圈层显示控制">
-        <div class="layer-toolbar-row" id="layer-toolbar-hint">
-            <span class="layer-toolbar-label">点击隐藏对应圈层</span>
+    <div class="compass-controls-below">
+        <div class="layer-toolbar-wrap" aria-label="圈层显示控制">
+            <div class="layer-toolbar-row" id="layer-toolbar-hint">
+                <span class="layer-toolbar-label">点击隐藏对应圈层</span>
+            </div>
+            <div class="layer-toggle-grid" id="layer-toolbar-layers"></div>
         </div>
-        <div class="layer-toggle-grid" id="layer-toolbar-layers"></div>
-    </div>
 
-    <div class="layer-toolbar-wrap layer-help-wrap" aria-label="圈层说明">
-        <div class="layer-help-label-row">
-            <span class="layer-help-label">点击名称查看说明：</span>
+        <div class="layer-toolbar-wrap layer-help-wrap" aria-label="圈层说明">
+            <div class="layer-help-label-row">
+                <span class="layer-help-label">点击名称查看说明：</span>
+            </div>
+            <div class="layer-help-grid" id="layer-toolbar-help"></div>
         </div>
-        <div class="layer-help-grid" id="layer-toolbar-help"></div>
     </div>
 
     <script>
+        (function () {
+            const params = new URLSearchParams(window.location.search);
+            if (params.get('from') === 'paipan') {
+                const back = document.getElementById('luopan-back');
+                if (back) back.classList.remove('hidden');
+            }
+        })();
         /* ========== 几何常量（新增圈层时 primarily 改这里） ========== */
         /** 天池固定半径；各圈「环宽」——隐藏一层则外径减去对应环宽 */
         const R = {
@@ -3004,7 +3041,7 @@
             syncLayerButtons();
             updateSvgViewBox();
             if (window.CompassPanZoom) {
-                window.CompassPanZoom.fitToView();
+                window.CompassPanZoom.syncBaseViewBox();
             }
         }
 
@@ -3069,20 +3106,6 @@
             return /Android|webOS|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
         }
 
-        function compassHeadingFromAlphaBetaGamma(alpha, beta, gamma) {
-            const deg = Math.PI / 180;
-            const r = (v) => v * deg;
-            const cA = Math.cos(r(alpha));
-            const sA = Math.sin(r(alpha));
-            const x = sA * (beta != null ? Math.cos(r(beta)) : 1);
-            const y = cA * (beta != null ? Math.cos(r(beta)) : 1);
-            let h = Math.atan2(x, y) * (180 / Math.PI);
-            if (gamma != null && Math.abs(gamma) > 45 && beta != null && beta > 45) {
-                h = Math.atan2(sA, cA) * (180 / Math.PI);
-            }
-            return normHeadingDeg(h);
-        }
-
         function quaternionToHeading(q) {
             const x = q[0];
             const y = q[1];
@@ -3097,14 +3120,6 @@
                 return normHeadingDeg(e.webkitCompassHeading);
             }
             if (e.alpha == null || !Number.isFinite(e.alpha)) return null;
-            if (e.absolute === true) {
-                return normHeadingDeg(360 - e.alpha);
-            }
-            const beta = e.beta;
-            const gamma = e.gamma;
-            if (beta != null && gamma != null && Number.isFinite(beta) && Number.isFinite(gamma)) {
-                return compassHeadingFromAlphaBetaGamma(e.alpha, beta, gamma);
-            }
             return normHeadingDeg(360 - e.alpha);
         }
 
@@ -3281,12 +3296,7 @@
 
             function scheduleSensorWatchdog() {
                 if (sensorWatchdogTimer) clearTimeout(sensorWatchdogTimer);
-                if (!isMobileCompassDevice()) return;
-                const tick0 = sensorTicks;
-                sensorWatchdogTimer = setTimeout(() => {
-                    if (!active || sensorTicks > tick0) return;
-                    showOrientPrompt('未检测到方向数据：请再点盘面，或用 Safari/Chrome 打开（微信内常不支持）。');
-                }, 3500);
+                sensorWatchdogTimer = null;
             }
 
             btnLock.addEventListener('click', () => {
@@ -3402,13 +3412,8 @@
 
             async function bootstrapOrientationFromUserGesture() {
                 if (locked) return;
-                const ok = await setFollowing(true);
-                if (ok) {
-                    hideOrientPrompt();
-                    scheduleSensorWatchdog();
-                } else if (isMobileCompassDevice()) {
-                    showOrientPrompt('请允许「运动与方向」，然后再点一下盘面。');
-                }
+                await setFollowing(true);
+                hideOrientPrompt();
             }
 
             const api = {
@@ -3460,26 +3465,23 @@
                 el.addEventListener('touchstart', handler, { passive: true });
             };
 
-            const viewportEl = document.getElementById('compass-viewport');
-
-            if (isMobileCompassDevice()) {
-                showOrientPrompt('轻触盘面开启随动');
-                bindGestureBootstrap(document.body);
-                bindGestureBootstrap(viewportEl);
-                bindGestureBootstrap(document.getElementById('compass-orient-toolbar'));
-                bindGestureBootstrap(btnLock);
-                if (!needsGesture) {
-                    setFollowing(true, { requestPerm: false }).then((ok) => {
-                        if (ok) scheduleSensorWatchdog();
-                    });
+            async function bootCompassFollowing() {
+                if (needsGesture) {
+                    try {
+                        const granted = await requestOrientationPermission();
+                        if (granted) {
+                            await setFollowing(true, { requestPerm: false });
+                            return;
+                        }
+                    } catch (_) { /* 无用户手势时 iOS 会拒绝，下面用首次触摸静默重试 */ }
+                    const retry = () => bootstrapOrientationFromUserGesture();
+                    document.addEventListener('touchstart', retry, { once: true, passive: true });
+                    document.addEventListener('pointerdown', retry, { once: true, passive: true });
+                } else {
+                    await setFollowing(true, { requestPerm: false });
                 }
-            } else if (needsGesture) {
-                showOrientPrompt('轻触盘面开启随动（需允许方向权限）');
-                bindGestureBootstrap(document.body);
-                bindGestureBootstrap(viewportEl);
-            } else {
-                setFollowing(true, { requestPerm: false });
             }
+            bootCompassFollowing();
 
             return api;
         }
@@ -3492,6 +3494,9 @@
             let userZoom = 1;
             let panU = 0;
             let panV = 0;
+            let userAdjustedView = false;
+            let pinchActive = false;
+            let touchPanActive = false;
             const minZoom = 0.25;
             const maxZoom = 12;
 
@@ -3531,10 +3536,12 @@
                 userZoom = nextZoom;
                 panU = (x1 + w1 / 2) - b.cx;
                 panV = (y1 + h1 / 2) - b.cy;
+                userAdjustedView = true;
                 applyViewBoxFromZoom();
             }
 
-            function fitToView() {
+            function fitToView(force) {
+                if (userAdjustedView && !force) return;
                 panU = 0;
                 panV = 0;
                 const rect = viewport.getBoundingClientRect();
@@ -3570,6 +3577,8 @@
             let panOrigin = null;
 
             viewport.addEventListener('pointerdown', e => {
+                if (pinchActive) return;
+                if (e.pointerType === 'touch') return;
                 if (e.pointerType === 'mouse' && e.button !== 0) return;
                 dragging = true;
                 viewport.classList.add('is-dragging');
@@ -3579,11 +3588,13 @@
             });
 
             viewport.addEventListener('pointermove', e => {
+                if (pinchActive || e.pointerType === 'touch') return;
                 if (!dragging || !dragOrigin || !panOrigin) return;
                 const w = baseViewBox.w / userZoom;
                 const scale = w / viewport.clientWidth;
                 panU = panOrigin.u - (e.clientX - dragOrigin.x) * scale;
                 panV = panOrigin.v - (e.clientY - dragOrigin.y) * scale;
+                userAdjustedView = true;
                 applyViewBoxFromZoom();
             });
 
@@ -3615,39 +3626,75 @@
                 };
             }
 
+            let touchPanOrigin = null;
+
             viewport.addEventListener('touchstart', e => {
                 if (e.touches.length === 2) {
+                    pinchActive = true;
+                    touchPanActive = false;
+                    dragging = false;
                     pinchStartDist = touchDist(e.touches);
                     pinchStartZoom = userZoom;
+                    return;
+                }
+                if (e.touches.length === 1 && !pinchActive) {
+                    touchPanActive = true;
+                    touchPanOrigin = {
+                        x: e.touches[0].clientX,
+                        y: e.touches[0].clientY,
+                        u: panU,
+                        v: panV
+                    };
                 }
             }, { passive: true });
 
             viewport.addEventListener('touchmove', e => {
-                if (e.touches.length === 2 && pinchStartDist > 0) {
+                if (e.touches.length === 2 && pinchActive && pinchStartDist > 0) {
                     e.preventDefault();
                     const dist = touchDist(e.touches);
                     const mid = touchMidClient(e.touches);
-                    const targetZoom = Math.min(maxZoom, Math.max(minZoom, pinchStartZoom * (dist / pinchStartDist)));
+                    const targetZoom = Math.min(
+                        maxZoom,
+                        Math.max(minZoom, pinchStartZoom * (dist / pinchStartDist))
+                    );
                     const factor = targetZoom / userZoom;
-                    zoomAt(mid.x, mid.y, factor);
+                    if (Math.abs(factor - 1) > 0.0005) {
+                        zoomAt(mid.x, mid.y, factor);
+                    }
+                    return;
+                }
+                if (e.touches.length === 1 && touchPanActive && touchPanOrigin && !pinchActive) {
+                    e.preventDefault();
+                    const w = baseViewBox.w / userZoom;
+                    const scale = w / viewport.clientWidth;
+                    panU = touchPanOrigin.u - (e.touches[0].clientX - touchPanOrigin.x) * scale;
+                    panV = touchPanOrigin.v - (e.touches[0].clientY - touchPanOrigin.y) * scale;
+                    userAdjustedView = true;
+                    applyViewBoxFromZoom();
                 }
             }, { passive: false });
 
             viewport.addEventListener('touchend', e => {
-                if (e.touches.length < 2) pinchStartDist = 0;
-            });
+                if (e.touches.length < 2) {
+                    pinchActive = false;
+                    pinchStartDist = 0;
+                }
+                if (e.touches.length === 0) {
+                    touchPanActive = false;
+                    touchPanOrigin = null;
+                }
+            }, { passive: true });
 
-            let lastTap = 0;
-            viewport.addEventListener('touchend', e => {
-                if (e.touches.length > 0) return;
-                const now = Date.now();
-                if (now - lastTap < 300) fitToView();
-                lastTap = now;
+            const api = {
+                fitToView,
+                syncBaseViewBox,
+                isUserZoomed: () => userAdjustedView
+            };
+            window.addEventListener('resize', () => {
+                if (userAdjustedView) syncBaseViewBox();
+                else fitToView();
             });
-
-            const api = { fitToView, syncBaseViewBox };
-            window.addEventListener('resize', () => fitToView());
-            applyViewBoxFromZoom();
+            fitToView(true);
             return api;
         }
 
