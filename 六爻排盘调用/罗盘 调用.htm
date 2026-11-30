@@ -233,6 +233,32 @@
             text-overflow: ellipsis;
         }
 
+        .compass-orient-prompt {
+            position: fixed;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 9998;
+            max-width: min(88vw, 20rem);
+            padding: 0.65rem 0.85rem;
+            border-radius: 10px;
+            background: rgba(20, 20, 20, 0.92);
+            border: 1px solid rgba(201, 162, 39, 0.45);
+            color: #f0f0f0;
+            font-size: 0.82rem;
+            line-height: 1.45;
+            text-align: center;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+            pointer-events: none;
+        }
+
+        @media (pointer: coarse) {
+            .compass-simulate-wrap,
+            .compass-cal-btn {
+                display: none !important;
+            }
+        }
+
         .compass-simulate-wrap {
             display: flex;
             flex-wrap: wrap;
@@ -3025,12 +3051,21 @@
             return ((d % 360) + 360) % 360;
         }
 
+        function isMobileCompassDevice() {
+            try {
+                if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+            } catch (_) { /* ignore */ }
+            return /Android|webOS|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+        }
+
         function readHeadingFromOrientationEvent(e) {
             if (e.webkitCompassHeading != null && Number.isFinite(e.webkitCompassHeading)) {
                 return normHeadingDeg(e.webkitCompassHeading);
             }
-            if (e.absolute === true && e.alpha != null && Number.isFinite(e.alpha)) {
-                return normHeadingDeg(360 - e.alpha);
+            if (e.alpha != null && Number.isFinite(e.alpha)) {
+                const h = normHeadingDeg(360 - e.alpha);
+                if (e.absolute === true) return h;
+                if (isMobileCompassDevice()) return h;
             }
             return null;
         }
@@ -3096,6 +3131,10 @@
             headingCluster.appendChild(btnCal);
             toolbar.appendChild(headingCluster);
 
+            if (isMobileCompassDevice()) {
+                btnCal.style.display = 'none';
+            }
+
             function effectiveSensorHeading() {
                 return normHeadingDeg(heading + calibration);
             }
@@ -3139,9 +3178,30 @@
                 syncJiugongLabelsUpright(h);
             }
 
+            let orientPromptEl = null;
+
+            function hideOrientPrompt() {
+                if (orientPromptEl) {
+                    orientPromptEl.remove();
+                    orientPromptEl = null;
+                }
+            }
+
+            function showOrientPrompt(text) {
+                hideOrientPrompt();
+                orientPromptEl = document.createElement('div');
+                orientPromptEl.className = 'compass-orient-prompt';
+                orientPromptEl.setAttribute('role', 'status');
+                orientPromptEl.textContent = text;
+                document.body.appendChild(orientPromptEl);
+            }
+
             function initSimulateControls() {
                 const wrap = document.getElementById('compass-simulate-wrap');
-                if (!wrap) return;
+                if (!wrap || isMobileCompassDevice()) {
+                    if (wrap) wrap.style.display = 'none';
+                    return;
+                }
 
                 const label = document.createElement('span');
                 label.className = 'compass-simulate-label';
@@ -3209,7 +3269,9 @@
                 if (locked) return;
                 const h = readHeadingFromOrientationEvent(e);
                 if (h == null) return;
+                simulateActive = false;
                 heading = h;
+                hideOrientPrompt();
                 applyDialRotation();
             }
 
@@ -3293,14 +3355,18 @@
                 active = true;
                 startListening();
                 applyDialRotation();
+                hideOrientPrompt();
                 return true;
             }
 
-            let orientBootstrapped = false;
             async function bootstrapOrientationFromUserGesture() {
-                if (orientBootstrapped || locked) return;
-                orientBootstrapped = true;
-                await setFollowing(true);
+                if (locked || active) return;
+                const ok = await setFollowing(true);
+                if (ok) {
+                    hideOrientPrompt();
+                } else if (isMobileCompassDevice()) {
+                    showOrientPrompt('请允许使用方向传感器，并再点一下盘面。');
+                }
             }
 
             const api = {
@@ -3345,12 +3411,26 @@
                 window.DeviceOrientationEvent
                 && typeof window.DeviceOrientationEvent.requestPermission === 'function';
 
+            const bindGestureBootstrap = (el) => {
+                if (!el) return;
+                const handler = () => bootstrapOrientationFromUserGesture();
+                el.addEventListener('pointerdown', handler, { passive: true });
+                el.addEventListener('touchstart', handler, { passive: true });
+            };
+
             if (needsGesture) {
-                const onFirstGesture = () => {
-                    bootstrapOrientationFromUserGesture();
-                };
-                document.body.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
-                btnCal.addEventListener('click', onFirstGesture, { once: true });
+                showOrientPrompt('轻触盘面开启随动（需允许方向权限）');
+                bindGestureBootstrap(document.body);
+                bindGestureBootstrap(document.getElementById('compass-viewport'));
+                bindGestureBootstrap(document.getElementById('compass-orient-toolbar'));
+                bindGestureBootstrap(btnLock);
+            } else if (isMobileCompassDevice()) {
+                setFollowing(true, { requestPerm: false }).then((ok) => {
+                    if (!ok) {
+                        showOrientPrompt('轻触盘面以启用方向随动');
+                        bindGestureBootstrap(document.getElementById('compass-viewport'));
+                    }
+                });
             } else {
                 setFollowing(true, { requestPerm: false });
             }
