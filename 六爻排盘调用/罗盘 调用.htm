@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta http-equiv="Permissions-Policy" content="accelerometer=*, gyroscope=*, magnetometer=*">
     <title>罗盘</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -257,6 +258,18 @@
             .compass-cal-btn {
                 display: none !important;
             }
+            .compass-viewport {
+                width: min(96vw, 100%);
+                height: min(92vw, 78vh);
+                max-height: 78vh;
+            }
+            .compass-orient-row {
+                width: min(96vw, 100%);
+            }
+        }
+
+        .compass-simulate-wrap {
+            display: none !important;
         }
 
         .compass-simulate-wrap {
@@ -578,8 +591,6 @@
             </div>
         </div>
     </div>
-
-    <div class="compass-simulate-wrap" id="compass-simulate-wrap" aria-label="试方位（电脑调试）"></div>
 
     <div class="layer-toolbar-wrap" aria-label="圈层显示控制">
         <div class="layer-toolbar-row" id="layer-toolbar-hint">
@@ -3058,16 +3069,43 @@
             return /Android|webOS|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
         }
 
+        function compassHeadingFromAlphaBetaGamma(alpha, beta, gamma) {
+            const deg = Math.PI / 180;
+            const r = (v) => v * deg;
+            const cA = Math.cos(r(alpha));
+            const sA = Math.sin(r(alpha));
+            const x = sA * (beta != null ? Math.cos(r(beta)) : 1);
+            const y = cA * (beta != null ? Math.cos(r(beta)) : 1);
+            let h = Math.atan2(x, y) * (180 / Math.PI);
+            if (gamma != null && Math.abs(gamma) > 45 && beta != null && beta > 45) {
+                h = Math.atan2(sA, cA) * (180 / Math.PI);
+            }
+            return normHeadingDeg(h);
+        }
+
+        function quaternionToHeading(q) {
+            const x = q[0];
+            const y = q[1];
+            const z = q[2];
+            const w = q[3];
+            const h = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)) * (180 / Math.PI);
+            return normHeadingDeg(h);
+        }
+
         function readHeadingFromOrientationEvent(e) {
             if (e.webkitCompassHeading != null && Number.isFinite(e.webkitCompassHeading)) {
                 return normHeadingDeg(e.webkitCompassHeading);
             }
-            if (e.alpha != null && Number.isFinite(e.alpha)) {
-                const h = normHeadingDeg(360 - e.alpha);
-                if (e.absolute === true) return h;
-                if (isMobileCompassDevice()) return h;
+            if (e.alpha == null || !Number.isFinite(e.alpha)) return null;
+            if (e.absolute === true) {
+                return normHeadingDeg(360 - e.alpha);
             }
-            return null;
+            const beta = e.beta;
+            const gamma = e.gamma;
+            if (beta != null && gamma != null && Number.isFinite(beta) && Number.isFinite(gamma)) {
+                return compassHeadingFromAlphaBetaGamma(e.alpha, beta, gamma);
+            }
+            return normHeadingDeg(360 - e.alpha);
         }
 
         const COMPASS_LOCK_SVG_OPEN =
@@ -3197,54 +3235,58 @@
             }
 
             function initSimulateControls() {
-                const wrap = document.getElementById('compass-simulate-wrap');
-                if (!wrap || isMobileCompassDevice()) {
-                    if (wrap) wrap.style.display = 'none';
-                    return;
+                /* 已移除电脑端试方位滑条 */
+            }
+
+            let absOrientationSensor = null;
+            let sensorTicks = 0;
+            let lastRawHeading = null;
+            let sensorWatchdogTimer = null;
+
+            function applySensorHeading(h) {
+                if (locked) return;
+                simulateActive = false;
+                heading = normHeadingDeg(h);
+                sensorTicks += 1;
+                lastRawHeading = heading;
+                hideOrientPrompt();
+                applyDialRotation();
+            }
+
+            async function startAbsOrientationSensor() {
+                if (typeof AbsoluteOrientationSensor === 'undefined') return false;
+                stopAbsOrientationSensor();
+                try {
+                    const sensor = new AbsoluteOrientationSensor({ frequency: 20 });
+                    sensor.addEventListener('reading', () => {
+                        if (!active || locked || !sensor.quaternion) return;
+                        applySensorHeading(quaternionToHeading(sensor.quaternion));
+                    });
+                    await sensor.start();
+                    absOrientationSensor = sensor;
+                    return true;
+                } catch (_) {
+                    absOrientationSensor = null;
+                    return false;
                 }
+            }
 
-                const label = document.createElement('span');
-                label.className = 'compass-simulate-label';
-                label.textContent = '试方位';
+            function stopAbsOrientationSensor() {
+                if (!absOrientationSensor) return;
+                try {
+                    absOrientationSensor.stop();
+                } catch (_) { /* ignore */ }
+                absOrientationSensor = null;
+            }
 
-                simSlider = document.createElement('input');
-                simSlider.type = 'range';
-                simSlider.className = 'compass-simulate-range';
-                simSlider.min = '0';
-                simSlider.max = '360';
-                simSlider.step = '0.1';
-                simSlider.value = '0';
-                simSlider.setAttribute('aria-label', '拖动试转盘面方位');
-
-                const btnMinus = document.createElement('button');
-                btnMinus.type = 'button';
-                btnMinus.className = 'compass-simulate-nudge';
-                btnMinus.textContent = '−1°';
-                const btnPlus = document.createElement('button');
-                btnPlus.type = 'button';
-                btnPlus.className = 'compass-simulate-nudge';
-                btnPlus.textContent = '+1°';
-
-                wrap.appendChild(label);
-                wrap.appendChild(btnMinus);
-                wrap.appendChild(simSlider);
-                wrap.appendChild(btnPlus);
-
-                simSlider.addEventListener('pointerdown', () => { simSliderDragging = true; });
-                simSlider.addEventListener('pointerup', () => { simSliderDragging = false; });
-                simSlider.addEventListener('pointercancel', () => { simSliderDragging = false; });
-                simSlider.addEventListener('input', () => applySimHeading(simSlider.value));
-
-                btnMinus.addEventListener('click', () => {
-                    const v = normHeadingDeg(Number(simSlider.value) - 1);
-                    simSlider.value = v.toFixed(1);
-                    applySimHeading(v);
-                });
-                btnPlus.addEventListener('click', () => {
-                    const v = normHeadingDeg(Number(simSlider.value) + 1);
-                    simSlider.value = v.toFixed(1);
-                    applySimHeading(v);
-                });
+            function scheduleSensorWatchdog() {
+                if (sensorWatchdogTimer) clearTimeout(sensorWatchdogTimer);
+                if (!isMobileCompassDevice()) return;
+                const tick0 = sensorTicks;
+                sensorWatchdogTimer = setTimeout(() => {
+                    if (!active || sensorTicks > tick0) return;
+                    showOrientPrompt('未检测到方向数据：请再点盘面，或用 Safari/Chrome 打开（微信内常不支持）。');
+                }, 3500);
             }
 
             btnLock.addEventListener('click', () => {
@@ -3266,24 +3308,22 @@
             });
 
             function onOrientation(e) {
-                if (locked) return;
                 const h = readHeadingFromOrientationEvent(e);
                 if (h == null) return;
-                simulateActive = false;
-                heading = h;
-                hideOrientPrompt();
-                applyDialRotation();
+                applySensorHeading(h);
             }
 
             function stopListening() {
                 window.removeEventListener('deviceorientation', onOrientation, true);
                 window.removeEventListener('deviceorientationabsolute', onOrientation, true);
+                stopAbsOrientationSensor();
             }
 
             function startListening() {
                 stopListening();
                 window.addEventListener('deviceorientation', onOrientation, true);
                 window.addEventListener('deviceorientationabsolute', onOrientation, true);
+                startAbsOrientationSensor();
             }
 
             async function requestOrientationPermission() {
@@ -3356,16 +3396,18 @@
                 startListening();
                 applyDialRotation();
                 hideOrientPrompt();
+                scheduleSensorWatchdog();
                 return true;
             }
 
             async function bootstrapOrientationFromUserGesture() {
-                if (locked || active) return;
+                if (locked) return;
                 const ok = await setFollowing(true);
                 if (ok) {
                     hideOrientPrompt();
+                    scheduleSensorWatchdog();
                 } else if (isMobileCompassDevice()) {
-                    showOrientPrompt('请允许使用方向传感器，并再点一下盘面。');
+                    showOrientPrompt('请允许「运动与方向」，然后再点一下盘面。');
                 }
             }
 
@@ -3418,19 +3460,23 @@
                 el.addEventListener('touchstart', handler, { passive: true });
             };
 
-            if (needsGesture) {
-                showOrientPrompt('轻触盘面开启随动（需允许方向权限）');
+            const viewportEl = document.getElementById('compass-viewport');
+
+            if (isMobileCompassDevice()) {
+                showOrientPrompt('轻触盘面开启随动');
                 bindGestureBootstrap(document.body);
-                bindGestureBootstrap(document.getElementById('compass-viewport'));
+                bindGestureBootstrap(viewportEl);
                 bindGestureBootstrap(document.getElementById('compass-orient-toolbar'));
                 bindGestureBootstrap(btnLock);
-            } else if (isMobileCompassDevice()) {
-                setFollowing(true, { requestPerm: false }).then((ok) => {
-                    if (!ok) {
-                        showOrientPrompt('轻触盘面以启用方向随动');
-                        bindGestureBootstrap(document.getElementById('compass-viewport'));
-                    }
-                });
+                if (!needsGesture) {
+                    setFollowing(true, { requestPerm: false }).then((ok) => {
+                        if (ok) scheduleSensorWatchdog();
+                    });
+                }
+            } else if (needsGesture) {
+                showOrientPrompt('轻触盘面开启随动（需允许方向权限）');
+                bindGestureBootstrap(document.body);
+                bindGestureBootstrap(viewportEl);
             } else {
                 setFollowing(true, { requestPerm: false });
             }
@@ -3489,9 +3535,17 @@
             }
 
             function fitToView() {
-                userZoom = 1;
                 panU = 0;
                 panV = 0;
+                const rect = viewport.getBoundingClientRect();
+                const b = baseViewBox;
+                if (rect.width > 0 && rect.height > 0) {
+                    const inset = isMobileCompassDevice() ? 0.92 : 0.88;
+                    const targetPx = Math.min(rect.width, rect.height) * inset;
+                    userZoom = Math.max(1, b.w / targetPx);
+                } else {
+                    userZoom = isMobileCompassDevice() ? 1.35 : 1;
+                }
                 applyViewBoxFromZoom();
             }
 
