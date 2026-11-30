@@ -1,0 +1,3546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>罗盘</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html {
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', system-ui, sans-serif;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: #0c0c0c;
+            color: #e8e8e8;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: max(0.65rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+            overflow-y: auto;
+            overflow-x: hidden;
+        }
+
+        .page-title {
+            font-size: 1.25rem;
+            font-weight: 400;
+            letter-spacing: 0.35em;
+            color: #fff;
+            margin-bottom: 0.45rem;
+        }
+
+        .compass-viewport {
+            width: min(98vw, 640px);
+            height: min(56vw, 56vh, 640px);
+            max-height: min(98vw, 640px);
+            overflow: hidden;
+            touch-action: none;
+            cursor: grab;
+            flex-shrink: 0;
+            position: relative;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        .compass-viewport.is-dragging {
+            cursor: grabbing;
+        }
+
+        .compass-orient-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: min(98vw, 640px);
+            min-height: 1.2rem;
+            margin: 0.1rem 0 0.06rem;
+            padding: 0;
+        }
+
+        .compass-heading-cluster {
+            display: grid;
+            grid-template-columns: 1.35rem minmax(3rem, auto) 1.35rem;
+            align-items: end;
+            column-gap: 0.26rem;
+            justify-items: center;
+        }
+
+        .compass-degree-readout {
+            grid-column: 2;
+            grid-row: 1;
+            min-width: 3.05rem;
+            text-align: center;
+            font-size: 1.02rem;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.02em;
+            color: #ffffff;
+            line-height: 1.15;
+        }
+
+        .compass-cal-btn {
+            grid-column: 3;
+            grid-row: 1;
+            justify-self: start;
+            align-self: end;
+            font-family: inherit;
+            font-size: 0.36rem;
+            line-height: 1;
+            padding: 0;
+            margin: 0 0 0.14rem 0.22rem;
+            border: none;
+            background: transparent;
+            color: rgba(255, 255, 255, 0.5);
+            cursor: pointer;
+            white-space: nowrap;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .compass-cal-btn:hover {
+            color: rgba(255, 255, 255, 0.72);
+        }
+
+        .compass-lock-btn {
+            grid-column: 1;
+            grid-row: 1;
+            justify-self: end;
+            align-self: end;
+            position: static;
+            transform: none;
+            font-family: inherit;
+            font-size: 0.62rem;
+            line-height: 1;
+            padding: 0 0.04rem 0.12rem 0;
+            margin: 0 0.22rem 0.14rem 0;
+            border: none;
+            background: transparent;
+            color: #ffffff;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .compass-lock-icon {
+            display: block;
+            width: 0.72rem;
+            height: 0.72rem;
+        }
+
+        .compass-lock-btn:not(.is-locked) {
+            opacity: 0.62;
+        }
+
+        .compass-lock-btn.is-locked {
+            color: #ffffff;
+            opacity: 1;
+        }
+
+        .compass-lock-btn:hover {
+            opacity: 0.88;
+        }
+
+        .compass-panzoom {
+            width: 100%;
+            height: 100%;
+        }
+
+        .compass-stage {
+            width: 100%;
+            height: 100%;
+            aspect-ratio: 1;
+        }
+
+        .compass-stage svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            shape-rendering: geometricPrecision;
+            text-rendering: geometricPrecision;
+        }
+
+        .gua-sector-line { stroke: #5a4a32; stroke-width: 1.5; }
+        .dir8-line { stroke: #1a1a1a; stroke-width: 1.2; }
+        .shan24-line { stroke: #3d3d3d; stroke-width: 1; }
+        .shan24-line-major { stroke: #1a1a1a; stroke-width: 1.35; }
+        .gua-label {
+            font-family: 'Songti SC', 'STSong', 'SimSun', serif;
+            user-select: none;
+        }
+
+        .layer-toolbar-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.35rem;
+            max-width: min(98vw, 640px);
+            margin: 0.15rem 0 0.4rem;
+        }
+
+        .layer-toolbar-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.17rem 0.27rem;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
+        }
+
+        .layer-toolbar-label {
+            font-size: 0.325rem;
+            color: rgba(255, 255, 255, 0.42);
+            line-height: 1.3;
+        }
+
+        .layer-toolbar-top {
+            margin: 0 0 0.1rem;
+        }
+
+        .layer-toggle-grid {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.22rem;
+            width: 100%;
+        }
+
+        .layer-visibility-row {
+            display: grid;
+            width: 100%;
+            max-width: 31rem;
+            column-gap: 0.28rem;
+            row-gap: 0.16rem;
+            justify-items: stretch;
+            align-items: center;
+        }
+
+        .layer-visibility-row.cols-4 {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+
+        .layer-visibility-row.cols-3 {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .layer-visibility-row .layer-visibility-chip {
+            justify-self: center;
+            width: 100%;
+            max-width: 7.4rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .compass-simulate-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem 0.5rem;
+            width: min(98vw, 640px);
+            margin: 0.08rem 0 0.2rem;
+            padding: 0.22rem 0.35rem 0.28rem;
+            border-radius: 8px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .compass-simulate-label {
+            font-size: 0.38rem;
+            color: rgba(255, 255, 255, 0.45);
+            white-space: nowrap;
+        }
+
+        .compass-simulate-range {
+            flex: 1 1 10rem;
+            min-width: 8rem;
+            max-width: 22rem;
+            height: 0.28rem;
+            accent-color: #c9a227;
+            cursor: ew-resize;
+        }
+
+        .compass-simulate-nudge {
+            font-family: inherit;
+            font-size: 0.42rem;
+            line-height: 1;
+            padding: 0.14rem 0.32rem;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(255, 255, 255, 0.06);
+            color: rgba(255, 255, 255, 0.65);
+            cursor: pointer;
+        }
+
+        .compass-simulate-nudge:hover {
+            border-color: rgba(201, 162, 39, 0.45);
+            color: #fff4d6;
+        }
+
+        .layer-visibility-chip {
+            font-family: inherit;
+            font-size: 0.34rem;
+            line-height: 1.25;
+            padding: 0.06rem 0.05rem 0.07rem;
+            border: none;
+            border-bottom: 1px dashed rgba(255, 255, 255, 0.2);
+            background: transparent;
+            color: rgba(255, 255, 255, 0.32);
+            cursor: pointer;
+            white-space: nowrap;
+            text-align: center;
+            display: inline-block;
+            width: max-content;
+            max-width: 100%;
+            transition: color 0.15s, border-color 0.15s;
+        }
+
+        .layer-visibility-chip.is-on {
+            color: rgba(255, 244, 214, 0.92);
+            border-bottom-color: rgba(201, 162, 39, 0.65);
+        }
+
+        .layer-visibility-chip:hover {
+            color: rgba(255, 244, 214, 0.85);
+        }
+
+        .layer-btn {
+            font-family: inherit;
+            font-size: 0.48rem;
+            line-height: 1.2;
+            padding: 0.14rem 0.28rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.06);
+            color: rgba(255, 255, 255, 0.45);
+            cursor: pointer;
+            white-space: nowrap;
+            text-align: center;
+            transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
+        }
+
+        .layer-btn.is-on {
+            border-color: #c9a227;
+            background: linear-gradient(180deg, rgba(212, 175, 55, 0.35) 0%, rgba(180, 130, 20, 0.22) 100%);
+            color: #fff4d6;
+            box-shadow: 0 0 8px rgba(212, 175, 55, 0.28);
+        }
+
+        .layer-btn-bulk {
+            border-color: rgba(130, 175, 220, 0.38);
+            background: linear-gradient(180deg, rgba(100, 150, 210, 0.22) 0%, rgba(60, 95, 150, 0.14) 100%);
+            color: #c8dff5;
+        }
+
+        .layer-btn-bulk:hover {
+            border-color: rgba(160, 200, 240, 0.55);
+            color: #e8f2fc;
+        }
+
+        .layer-help-wrap {
+            margin: 0.35rem 0 0;
+            max-width: min(98vw, 640px);
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.2rem;
+        }
+
+        .layer-help-label-row {
+            width: 100%;
+            max-width: 31rem;
+            text-align: center;
+        }
+
+        .layer-help-label {
+            font-size: 0.325rem;
+            color: rgba(255, 255, 255, 0.42);
+            line-height: 1.3;
+        }
+
+        .layer-help-grid {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.14rem;
+            width: 100%;
+        }
+
+        .layer-help-links-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 0.12rem 0.32rem;
+            width: auto;
+            max-width: 100%;
+        }
+
+        .layer-help-link {
+            font-family: inherit;
+            font-size: 0.34rem;
+            line-height: 1.25;
+            padding: 0.06rem 0.05rem 0.07rem;
+            border: none;
+            border-bottom: 1px dashed rgba(201, 162, 39, 0.55);
+            background: transparent;
+            color: rgba(255, 244, 214, 0.88);
+            cursor: pointer;
+            white-space: nowrap;
+            text-align: center;
+            display: inline-block;
+            width: max-content;
+            max-width: 100%;
+        }
+
+        .layer-help-link:hover {
+            color: #fff4d6;
+            border-bottom-color: #c9a227;
+        }
+
+        .luopan-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            background: rgba(0, 0, 0, 0.72);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+                max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+        }
+
+        .luopan-modal-panel {
+            width: min(96vw, 520px);
+            max-height: min(88vh, 720px);
+            overflow: auto;
+            background: linear-gradient(180deg, #1e1e1e 0%, #121212 100%);
+            border: 1px solid rgba(201, 162, 39, 0.35);
+            border-radius: 10px;
+            padding: 1.1rem 1.15rem 1.25rem;
+            color: #e6e6e6;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+        }
+
+        .luopan-modal-panel h2 {
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: #fff4d6;
+            margin-bottom: 0.65rem;
+            letter-spacing: 0.08em;
+        }
+
+        .luopan-modal-panel h3 {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #d4c4a0;
+            margin: 0.85rem 0 0.35rem;
+        }
+
+        .luopan-modal-panel p,
+        .luopan-modal-panel li {
+            font-size: 0.78rem;
+            line-height: 1.55;
+            color: rgba(255, 255, 255, 0.82);
+        }
+
+        .luopan-modal-panel ul {
+            padding-left: 1.1rem;
+            margin: 0.25rem 0 0.5rem;
+        }
+
+        .luopan-modal-panel .note {
+            margin-top: 0.75rem;
+            padding: 0.55rem 0.65rem;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 6px;
+            font-size: 0.74rem;
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        .luopan-modal-panel .intro-note-block {
+            margin: 0.55rem 0 0.75rem;
+            padding: 0.45rem 0 0.45rem 0.75rem;
+            border-left: 2px solid rgba(201, 162, 39, 0.5);
+        }
+
+        .luopan-modal-panel .intro-note-title {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #fff4d6;
+            margin: 0 0 0.35rem;
+            line-height: 1.45;
+        }
+
+        .luopan-modal-panel .intro-note-block > p {
+            margin-top: 0.15rem;
+        }
+
+        .luopan-modal-panel .intro-note-block ul {
+            margin-top: 0.2rem;
+        }
+
+        .luopan-modal-panel .intro-remark-block {
+            margin-top: 0.85rem;
+            padding-top: 0.65rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            font-size: 0.7rem;
+            line-height: 1.55;
+            color: rgba(255, 255, 255, 0.72);
+        }
+
+        .luopan-modal-panel .intro-remark-block h3 {
+            font-size: 0.74rem;
+            font-weight: 600;
+            color: rgba(255, 244, 214, 0.9);
+            margin: 0 0 0.4rem;
+        }
+
+        .luopan-modal-panel .intro-remark-block h4 {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.82);
+            margin: 0.55rem 0 0.25rem;
+        }
+
+        .luopan-modal-panel .intro-remark-block blockquote {
+            margin: 0.35rem 0;
+            padding-left: 0.65rem;
+            border-left: 2px solid rgba(255, 255, 255, 0.2);
+            color: rgba(255, 255, 255, 0.68);
+        }
+
+        .luopan-modal-close {
+            display: block;
+            width: 100%;
+            margin-top: 1rem;
+            padding: 0.45rem;
+            font-family: inherit;
+            font-size: 0.8rem;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 6px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #eee;
+            cursor: pointer;
+        }
+
+        .shan24-yang { fill: #ffffff; }
+        .shan24-yin { fill: #141414; }
+
+    </style>
+</head>
+<body>
+    <div class="layer-toolbar-wrap layer-toolbar-top" aria-label="罗盘预设">
+        <div class="layer-toolbar-row" id="layer-toolbar-main"></div>
+    </div>
+
+    <div class="compass-orient-row" id="compass-orient-toolbar" aria-label="罗盘随动与校准"></div>
+
+    <div class="compass-viewport" id="compass-viewport" aria-label="罗盘画面，双指缩放、拖动平移；开启随动后盘面随设备朝向旋转，天心十字固定">
+        <div class="compass-panzoom" id="compass-panzoom">
+            <div class="compass-stage" role="img">
+                <svg id="luopan" viewBox="0 0 1000 1000" xmlns="http://www.w3.org/2000/svg">
+                    <g id="luopan-dial">
+                        <g id="luopan-plate"></g>
+                        <g id="luopan-layers"></g>
+                    </g>
+                    <g id="luopan-needle" aria-hidden="false"></g>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <div class="compass-simulate-wrap" id="compass-simulate-wrap" aria-label="试方位（电脑调试）"></div>
+
+    <div class="layer-toolbar-wrap" aria-label="圈层显示控制">
+        <div class="layer-toolbar-row" id="layer-toolbar-hint">
+            <span class="layer-toolbar-label">点击隐藏对应圈层</span>
+        </div>
+        <div class="layer-toggle-grid" id="layer-toolbar-layers"></div>
+    </div>
+
+    <div class="layer-toolbar-wrap layer-help-wrap" aria-label="圈层说明">
+        <div class="layer-help-label-row">
+            <span class="layer-help-label">点击名称查看说明：</span>
+        </div>
+        <div class="layer-help-grid" id="layer-toolbar-help"></div>
+    </div>
+
+    <script>
+        /* ========== 几何常量（新增圈层时 primarily 改这里） ========== */
+        /** 天池固定半径；各圈「环宽」——隐藏一层则外径减去对应环宽 */
+        const R = {
+            TIANCHI: 172,
+            PLATE_MARGIN: 4
+        };
+
+        /**
+         * 每次 render：从天池往外，仅对「亮着」的圈层按顺序叠 band；
+         * 中间关掉一层 → 该层厚度不占位，更外面的圈整体贴进来。
+         */
+        let layout = { tianchi: R.TIANCHI, rings: {}, outer: R.TIANCHI, plate: R.TIANCHI + R.PLATE_MARGIN };
+
+        /** 当前盘图适屏 viewBox（随 layout 更新）；缩放改 viewBox 保持矢量清晰 */
+        let baseViewBox = { x: 0, y: 0, w: 1000, h: 1000, cx: 500, cy: 500 };
+
+        function syncLayoutLegacy(L) {
+            const b = L.rings.bagua;
+            const d = L.rings.dir8;
+            const h = L.rings.hetuluoshu;
+            const x = L.rings.xiantian;
+            const s24 = L.rings.sanyuan24;
+            const basha = L.rings.basha_huangquan;
+            const dipan = L.rings.dipan_sanhe;
+            const renpan = L.rings.renpan_sanhe;
+            const tianpan = L.rings.tianpan_sanhe;
+            const jieqi = L.rings.jieqi24;
+            const xk64 = L.rings.xuankong_64;
+            const xs28 = L.rings.xingsu_28;
+            const degSc = L.rings.degree_scale;
+            const cs72 = L.rings.chuanshan_72;
+            const f120 = L.rings.fenjin_120;
+            L.baguaIn = b ? b.in : null;
+            L.baguaOut = b ? b.out : null;
+            L.dir8In = d ? d.in : null;
+            L.dir8Out = d ? d.out : null;
+            L.dir8Mid = d ? d.mid : null;
+            L.hetuluoshuIn = h ? h.in : null;
+            L.hetuluoshuOut = h ? h.out : null;
+            L.hetuluoshuMid = h ? h.mid : null;
+            L.xiantianIn = x ? x.in : null;
+            L.xiantianOut = x ? x.out : null;
+            L.sanyuan24In = s24 ? s24.in : null;
+            L.sanyuan24Out = s24 ? s24.out : null;
+            L.sanyuan24Mid = s24 ? s24.mid : null;
+            L.basha_huangquanIn = basha ? basha.in : null;
+            L.basha_huangquanOut = basha ? basha.out : null;
+            L.basha_huangquanMid = basha ? basha.mid : null;
+            L.dipan_sanheIn = dipan ? dipan.in : null;
+            L.dipan_sanheOut = dipan ? dipan.out : null;
+            L.dipan_sanheMid = dipan ? dipan.mid : null;
+            L.renpan_sanheIn = renpan ? renpan.in : null;
+            L.renpan_sanheOut = renpan ? renpan.out : null;
+            L.renpan_sanheMid = renpan ? renpan.mid : null;
+            L.tianpan_sanheIn = tianpan ? tianpan.in : null;
+            L.tianpan_sanheOut = tianpan ? tianpan.out : null;
+            L.tianpan_sanheMid = tianpan ? tianpan.mid : null;
+            L.jieqi24In = jieqi ? jieqi.in : null;
+            L.jieqi24Out = jieqi ? jieqi.out : null;
+            L.jieqi24Mid = jieqi ? jieqi.mid : null;
+            L.xuankong_64In = xk64 ? xk64.in : null;
+            L.xuankong_64Out = xk64 ? xk64.out : null;
+            L.xuankong_64Mid = xk64 ? xk64.mid : null;
+            L.xingsu_28In = xs28 ? xs28.in : null;
+            L.xingsu_28Out = xs28 ? xs28.out : null;
+            L.xingsu_28Mid = xs28 ? xs28.mid : null;
+            L.degree_scaleIn = degSc ? degSc.in : null;
+            L.degree_scaleOut = degSc ? degSc.out : null;
+            L.degree_scaleMid = degSc ? degSc.mid : null;
+            L.chuanshan_72In = cs72 ? cs72.in : null;
+            L.chuanshan_72Out = cs72 ? cs72.out : null;
+            L.chuanshan_72Mid = cs72 ? cs72.mid : null;
+            L.fenjin_120In = f120 ? f120.in : null;
+            L.fenjin_120Out = f120 ? f120.out : null;
+            L.fenjin_120Mid = f120 ? f120.mid : null;
+        }
+
+        function computeLayout() {
+            let r = R.TIANCHI;
+            const L = { tianchi: R.TIANCHI, rings: {}, outer: r, plate: r + R.PLATE_MARGIN };
+
+            const ringLayers = LAYER_DEFS
+                .filter(def => def.band > 0)
+                .sort((a, b) => a.zIndex - b.zIndex);
+
+            ringLayers.forEach(def => {
+                if (!layerVisibility[def.id]) return;
+                const band = def.band;
+                L.rings[def.id] = { in: r, out: r + band, mid: r + band / 2, band };
+                r += band;
+            });
+
+            L.outer = r;
+            L.plate = r + R.PLATE_MARGIN;
+            syncLayoutLegacy(L);
+            return L;
+        }
+
+        /** 九宫独立视图：仅开九宫、其它圈层全关 */
+        function isJiugongExclusiveView() {
+            if (!layerVisibility.jiugong_9) return false;
+            return LAYER_DEFS
+                .filter(d => !d.alwaysOn && d.id !== 'jiugong_9')
+                .every(d => !layerVisibility[d.id]);
+        }
+
+        let jiugongFullPlateRadius = null;
+
+        /** 九宫独立模式下仍用「满盘」外径画 3×3 方格（不因关圈层而缩成小圆） */
+        function computeFullPlateRadiusForJiugong() {
+            if (jiugongFullPlateRadius != null) return jiugongFullPlateRadius;
+            const snap = { ...layerVisibility };
+            LAYER_DEFS.forEach(d => {
+                if (!d.alwaysOn && d.id !== 'jiugong_9') layerVisibility[d.id] = true;
+            });
+            jiugongFullPlateRadius = computeLayout().plate;
+            Object.assign(layerVisibility, snap);
+            return jiugongFullPlateRadius;
+        }
+
+        function jiugongInnerHalfRadius() {
+            if (isJiugongExclusiveView()) return computeFullPlateRadiusForJiugong();
+            return layout.plate;
+        }
+
+        /** @deprecated alias */
+        function jiugongSquareHalfRadius() {
+            return jiugongInnerHalfRadius();
+        }
+
+        function plateRadiusForFrame() {
+            if (layerVisibility.jiugong_9) return jiugongInnerHalfRadius();
+            return layout.plate;
+        }
+
+        const CX = 500;
+        const CY = 500;
+        const WX_COLOR = { '金': '#DAA520', '木': '#228B22', '水': '#4169E1', '火': '#DC143C', '土': '#8B4513' };
+        const NUM_HT = { 1: '一', 2: '二', 3: '三', 4: '四', 5: '五', 6: '六', 7: '七', 8: '八', 9: '九' };
+        const NEEDLE_RED = '#E60012';
+        const NEEDLE_HALF_W = 12;
+        const SECTOR_HALF = 17.5;
+        /** 爻弧左右留白、阴爻中缝比例（八卦与六十四卦共用） */
+        const YAO_ANG_SIDE_MARGIN = 0.2;
+        const YAO_YIN_GAP_RATIO = 0.16;
+        const YAO_ARC_STEP = 10;
+        const R_GUA_INSET = 10;
+        const TEXT_BELOW_YAO = 12;
+        /** 卦文贴扇区边线内侧留白（越小则五字沿弧铺得越满） */
+        const LABEL_ARC_EDGE_INSET = 1.8;
+        const GUA_LABEL_AUX_SIZE = 17;
+        const GUA_LABEL_NAME_SIZE = 22;
+
+        /** 《说卦传》基本卦象与家庭类象（乾父坤母、三男三女），按卦名共用 */
+        const GUA_META = {
+            乾: { image: '天', liuqin: '父亲' },
+            坤: { image: '地', liuqin: '母亲' },
+            震: { image: '雷', liuqin: '长男' },
+            巽: { image: '风', liuqin: '长女' },
+            坎: { image: '水', liuqin: '中男' },
+            离: { image: '火', liuqin: '中女' },
+            艮: { image: '山', liuqin: '少男' },
+            兑: { image: '泽', liuqin: '少女' }
+        };
+
+        const BAGUA_SYMBOL = {
+            乾: '☰', 坤: '☷', 震: '☳', 巽: '☴', 坎: '☵', 离: '☲', 艮: '☶', 兑: '☱'
+        };
+
+        /** 九宫格：文字离格线边距（cell 的比例）；字号基准见 drawJiugong9Layer */
+        const JIUGONG_CELL_PAD_RATIO = 0.2;
+        const JIUGONG_FONT_SCALE_DIV = 70;
+        const JIUGONG_FONT_SCALE_MAX = 3.6;
+        const JIUGONG_FONT_SCALE_MIN = 1.35;
+
+        /** 洛书九宫（上南下北、左东右西）：逐行 4—9—2 / 3—5—7 / 8—1—6 */
+        const JIUGONG_GRID = [
+            [4, 9, 2],
+            [3, 5, 7],
+            [8, 1, 6]
+        ];
+        function jiugongCellMeta(luoshuNum) {
+            if (luoshuNum === 5) {
+                return {
+                    num: 5,
+                    gua: '中宫',
+                    wx: '土',
+                    liuqin: '宅中',
+                    wxColor: WX_COLOR['土'],
+                    toilet: '❌洗手间',
+                    isCenter: true
+                };
+            }
+            const bagua = HOUTIAN.find(h => h.num === luoshuNum);
+            const meta = GUA_META[bagua.name] || { image: '', liuqin: '' };
+            return {
+                num: luoshuNum,
+                gua: bagua.name,
+                wx: bagua.wx,
+                liuqin: meta.liuqin,
+                image: meta.image,
+                symbol: BAGUA_SYMBOL[bagua.name] || bagua.name,
+                wxColor: WX_COLOR[bagua.wx],
+                toilet: (luoshuNum === 7 || luoshuNum === 8) ? '✅洗手间' : '❌洗手间'
+            };
+        }
+
+        /** 盘面旋转时反向旋正九宫格内文字（与 luopan-dial 的 -heading 抵消） */
+        function syncJiugongLabelsUpright(headingDeg) {
+            if (!layerVisibility.jiugong_9) return;
+            const h = headingDeg != null && Number.isFinite(Number(headingDeg))
+                ? Number(headingDeg)
+                : (window.CompassOrientation?.getDisplayHeading?.() ?? 0);
+            document.querySelectorAll('#luopan-layers .jiugong-cell-labels').forEach(g => {
+                const cx = g.getAttribute('data-upright-cx');
+                const cy = g.getAttribute('data-upright-cy');
+                if (cx == null || cy == null) return;
+                g.setAttribute('transform', `rotate(${h.toFixed(2)} ${cx} ${cy})`);
+            });
+        }
+
+        function drawJiugongAnchoredText(parent, x, y, spec) {
+            const t = svgEl('text', {
+                x: x.toFixed(2),
+                y: y.toFixed(2),
+                'text-anchor': spec.anchor || 'middle',
+                'dominant-baseline': spec.baseline || 'middle',
+                'font-size': spec.size,
+                'font-weight': spec.weight || 400,
+                fill: spec.fill,
+                class: 'gua-label'
+            });
+            t.textContent = spec.text;
+            parent.appendChild(t);
+        }
+
+        function drawJiugongToiletTopLeft(parent, x, y, meta, jgSize, toiletFill) {
+            const m = String(meta.toilet || '').match(/^(✅|❌)(.+)$/);
+            const mark = m ? m[1] : '';
+            const label = m ? m[2] : (meta.toilet || '');
+            const labelSize = jgSize(15);
+            const markSize = Math.max(10, Math.round(labelSize * 0.68));
+            const rowY = y + labelSize * 0.52;
+            const t = svgEl('text', {
+                x: x.toFixed(2),
+                y: rowY.toFixed(2),
+                'text-anchor': 'start',
+                'dominant-baseline': 'middle',
+                class: 'gua-label'
+            });
+            if (mark) {
+                const tsMark = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+                tsMark.setAttribute('font-size', String(markSize));
+                tsMark.setAttribute('font-weight', '600');
+                tsMark.setAttribute('fill', toiletFill);
+                tsMark.setAttribute('dy', '0.06em');
+                tsMark.textContent = mark;
+                t.appendChild(tsMark);
+            }
+            const tsLabel = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+            tsLabel.setAttribute('font-size', String(labelSize));
+            tsLabel.setAttribute('font-weight', '500');
+            tsLabel.setAttribute('fill', toiletFill);
+            if (mark) tsLabel.setAttribute('dx', '0.12em');
+            tsLabel.textContent = label;
+            t.appendChild(tsLabel);
+            parent.appendChild(t);
+        }
+
+        /** 九宫格内排版：洗手间标左上；数右上（五行色）；卦/符号/类象左下；五行右下；六亲底中；正中留空 */
+        function drawJiugongCellLayout(parent, cx, cy, cell, meta, jgSize) {
+            const pad = cell * JIUGONG_CELL_PAD_RATIO;
+            const left = cx - cell / 2;
+            const right = cx + cell / 2;
+            const top = cy - cell / 2;
+            const bottom = cy + cell / 2;
+            const lineStep = Math.max(14, jgSize(14) * 1.1);
+            const toiletFill = meta.toilet.startsWith('✅') ? '#2d8a45' : '#9a4a4a';
+            const blCenterX = left + cell * 0.22;
+
+            drawJiugongToiletTopLeft(parent, left + pad, top + pad, meta, jgSize, toiletFill);
+
+            if (meta.isCenter) {
+                drawJiugongAnchoredText(parent, right - pad, top + pad, {
+                    text: '五',
+                    size: jgSize(22),
+                    weight: 700,
+                    fill: meta.wxColor,
+                    anchor: 'end',
+                    baseline: 'hanging'
+                });
+                drawJiugongAnchoredText(parent, blCenterX, bottom - pad, {
+                    text: '中宫',
+                    size: jgSize(19),
+                    weight: 700,
+                    fill: meta.wxColor,
+                    anchor: 'middle',
+                    baseline: 'auto'
+                });
+                drawJiugongAnchoredText(parent, right - pad, bottom - pad, {
+                    text: '土',
+                    size: jgSize(16),
+                    weight: 600,
+                    fill: meta.wxColor,
+                    anchor: 'end',
+                    baseline: 'auto'
+                });
+                return;
+            }
+
+            drawJiugongAnchoredText(parent, right - pad, top + pad, {
+                text: String(meta.num),
+                size: jgSize(22),
+                weight: 700,
+                fill: meta.wxColor,
+                anchor: 'end',
+                baseline: 'hanging'
+            });
+
+            const blLineStep = Math.max(18, jgSize(15) * 1.42);
+            let blY = bottom - pad;
+            [
+                { text: meta.gua, size: jgSize(18), weight: 700, gap: 1.05 },
+                { text: meta.symbol, size: jgSize(26), weight: 600, gap: 1.22 },
+                { text: meta.image, size: jgSize(15), weight: 500, gap: 0 }
+            ].forEach((line) => {
+                drawJiugongAnchoredText(parent, blCenterX, blY, {
+                    text: line.text,
+                    size: line.size,
+                    weight: line.weight,
+                    fill: meta.wxColor,
+                    anchor: 'middle',
+                    baseline: 'auto'
+                });
+                if (line.gap > 0) blY -= blLineStep * line.gap;
+            });
+
+            drawJiugongAnchoredText(parent, right - pad, bottom - pad, {
+                text: meta.wx,
+                size: jgSize(16),
+                weight: 600,
+                fill: meta.wxColor,
+                anchor: 'end',
+                baseline: 'auto'
+            });
+
+            drawJiugongAnchoredText(parent, cx, bottom - pad, {
+                text: meta.liuqin,
+                size: jgSize(15),
+                weight: 500,
+                fill: '#444',
+                anchor: 'middle',
+                baseline: 'auto'
+            });
+        }
+
+        function drawJiugong9Layer(parent) {
+            const half = jiugongInnerHalfRadius();
+            const side = 2 * half;
+            const cell = side / 3;
+            const fontScale = Math.min(
+                JIUGONG_FONT_SCALE_MAX,
+                Math.max(JIUGONG_FONT_SCALE_MIN, cell / JIUGONG_FONT_SCALE_DIV)
+            );
+            const jgSize = (n) => Math.round(n * fontScale);
+            const x0 = CX - half;
+            const y0 = CY - half;
+
+            const frame = svgEl('g', { class: 'jiugong-frame' });
+            frame.appendChild(svgEl('rect', {
+                x: x0.toFixed(2),
+                y: y0.toFixed(2),
+                width: side.toFixed(2),
+                height: side.toFixed(2),
+                fill: 'rgba(255,255,255,0.94)',
+                stroke: '#2a2a2a',
+                'stroke-width': 2
+            }));
+
+            for (let i = 1; i < 3; i++) {
+                const gx = x0 + i * cell;
+                const gy = y0 + i * cell;
+                frame.appendChild(svgEl('line', {
+                    x1: gx.toFixed(2), y1: y0.toFixed(2),
+                    x2: gx.toFixed(2), y2: (y0 + side).toFixed(2),
+                    stroke: '#4a4a4a', 'stroke-width': 1.2
+                }));
+                frame.appendChild(svgEl('line', {
+                    x1: x0.toFixed(2), y1: gy.toFixed(2),
+                    x2: (x0 + side).toFixed(2), y2: gy.toFixed(2),
+                    stroke: '#4a4a4a', 'stroke-width': 1.2
+                }));
+            }
+
+            JIUGONG_GRID.forEach((row, rowIdx) => {
+                row.forEach((luoshuNum, colIdx) => {
+                    const meta = jiugongCellMeta(luoshuNum);
+                    const cx = CX + (1 - colIdx) * cell;
+                    const cy = CY + (1 - rowIdx) * cell;
+                    const rectX = cx - cell / 2;
+                    const rectY = cy - cell / 2;
+
+                    frame.appendChild(svgEl('rect', {
+                        x: rectX.toFixed(2),
+                        y: rectY.toFixed(2),
+                        width: cell.toFixed(2),
+                        height: cell.toFixed(2),
+                        fill: meta.wxColor,
+                        'fill-opacity': 0.12,
+                        stroke: 'none'
+                    }));
+
+                    const labelInner = svgEl('g', {
+                        class: 'jiugong-cell-labels',
+                        'data-jiugong': String(luoshuNum),
+                        'data-upright-cx': cx.toFixed(2),
+                        'data-upright-cy': cy.toFixed(2)
+                    });
+                    drawJiugongCellLayout(labelInner, cx, cy, cell, meta, jgSize);
+                    frame.appendChild(labelInner);
+                });
+            });
+
+            parent.appendChild(frame);
+        }
+
+        const HOUTIAN = [
+            { angle: 0,   name: '坎', wx: '水', num: 1, lines: [0, 1, 0], dir8: '北' },
+            { angle: 45,  name: '艮', wx: '土', num: 8, lines: [0, 0, 1], dir8: '东北' },
+            { angle: 90,  name: '震', wx: '木', num: 3, lines: [1, 0, 0], dir8: '东' },
+            { angle: 135, name: '巽', wx: '木', num: 4, lines: [0, 1, 1], dir8: '东南' },
+            { angle: 180, name: '离', wx: '火', num: 9, lines: [1, 0, 1], dir8: '南' },
+            { angle: 225, name: '坤', wx: '土', num: 2, lines: [0, 0, 0], dir8: '西南' },
+            { angle: 270, name: '兑', wx: '金', num: 7, lines: [1, 1, 0], dir8: '西' },
+            { angle: 315, name: '乾', wx: '金', num: 6, lines: [1, 1, 1], dir8: '西北' }
+        ];
+
+        /** 伏羲先天方位（罗盘现代读法：北起顺时针），数取邵雍先天序 */
+        const XIANTIAN = [
+            { angle: 0,   name: '坤', wx: '土', num: 8, lines: [0, 0, 0] },
+            { angle: 45,  name: '震', wx: '木', num: 4, lines: [1, 0, 0] },
+            { angle: 90,  name: '离', wx: '火', num: 3, lines: [1, 0, 1] },
+            { angle: 135, name: '兑', wx: '金', num: 2, lines: [1, 1, 0] },
+            { angle: 180, name: '乾', wx: '金', num: 1, lines: [1, 1, 1] },
+            { angle: 225, name: '巽', wx: '木', num: 5, lines: [0, 1, 1] },
+            { angle: 270, name: '坎', wx: '水', num: 6, lines: [0, 1, 0] },
+            { angle: 315, name: '艮', wx: '土', num: 7, lines: [0, 0, 1] }
+        ];
+
+        /**
+         * 圈层注册表（按 zIndex 从里到外）
+         * - band: 该圈环带厚度；隐藏则厚度从外径扣除
+         * - 增第 4 圈：加一项 band + render，computeLayout 会自动叠半径
+         */
+        const LAYER_DEFS = [
+            { id: 'tianchi', label: '天池（太极）', zIndex: 10, alwaysOn: true, band: 0 },
+            { id: 'jiugong_9', label: '后天九宫八卦', zIndex: 10.5, alwaysOn: false, band: 0 },
+            { id: 'bagua',    label: '后天八卦',     zIndex: 20, alwaysOn: false, band: 76 },
+            { id: 'dir8',       label: '八方方位',     zIndex: 30, alwaysOn: false, band: 38 },
+            { id: 'hetuluoshu', label: '河图洛书',     zIndex: 35, alwaysOn: false, band: 38 },
+            { id: 'xiantian',   label: '先天八卦',     zIndex: 40, alwaysOn: false, band: 76 },
+            { id: 'sanyuan24',      label: '24山三元盘',       zIndex: 50, alwaysOn: false, band: 38 },
+            { id: 'basha_huangquan', label: '八煞黄泉',        zIndex: 50.5, alwaysOn: false, band: 38 },
+            { id: 'chuanshan_72',   label: '穿山七十二龙',     zIndex: 50.75, alwaysOn: false, band: 38 },
+            { id: 'fenjin_120',     label: '一百二十分金',     zIndex: 50.875, alwaysOn: false, band: 38 },
+            { id: 'dipan_sanhe',    label: '24山地盘三合盘',   zIndex: 51, alwaysOn: false, band: 38 },
+            { id: 'renpan_sanhe',   label: '24山人盘三合盘',   zIndex: 52, alwaysOn: false, band: 38 },
+            { id: 'tianpan_sanhe',  label: '24山天盘三合盘',   zIndex: 53, alwaysOn: false, band: 38 },
+            { id: 'jieqi24',        label: '二十四节气',       zIndex: 54, alwaysOn: false, band: 38 },
+            { id: 'xuankong_64',    label: '玄空先天六十四卦', zIndex: 55, alwaysOn: false, band: 114 },
+            { id: 'xingsu_28',      label: '28星宿',           zIndex: 55.5, alwaysOn: false, band: 38 },
+            { id: 'degree_scale',   label: '周天360度',        zIndex: 56, alwaysOn: false, band: 38 }
+        ];
+
+        /** 「入门罗盘」仅显示的圈层（天池常亮除外） */
+        const BEGINNER_LUOPAN_LAYER_IDS = new Set([
+            'bagua', 'dir8', 'sanyuan24', 'xuankong_64', 'xingsu_28', 'degree_scale'
+        ]);
+
+        /** 「三合盘」预设（天池常亮除外） */
+        const SANHE_LUOPAN_LAYER_IDS = new Set([
+            'bagua', 'dir8', 'basha_huangquan', 'dipan_sanhe', 'renpan_sanhe', 'tianpan_sanhe',
+            'chuanshan_72', 'fenjin_120', 'xingsu_28', 'degree_scale'
+        ]);
+
+        /** 「九宫图」独立视图：仅叠放洛书九宫（上南下北、左东右西），不含各罗盘圈层 */
+        const JIUGONG_ONLY_LAYER_IDS = new Set(['jiugong_9']);
+
+        const MANSION28_DEG = 360 / 28;
+        const MANSION28_HALF = MANSION28_DEG / 2;
+        /** 罗盘常见顺时针序：北方玄武起斗，一周 28 宿 */
+        const MANSION28_NAMES = [
+            '斗', '牛', '女', '虚', '危', '室', '壁', '奎', '娄', '胃', '昴', '毕', '觜', '参',
+            '井', '鬼', '柳', '星', '张', '翼', '轸', '角', '亢', '氐', '房', '心', '尾', '箕'
+        ];
+        const MANSION28_PALACE = {
+            '斗': '玄武', '牛': '玄武', '女': '玄武', '虚': '玄武', '危': '玄武', '室': '玄武', '壁': '玄武',
+            '奎': '白虎', '娄': '白虎', '胃': '白虎', '昴': '白虎', '毕': '白虎', '觜': '白虎', '参': '白虎',
+            '井': '朱雀', '鬼': '朱雀', '柳': '朱雀', '星': '朱雀', '张': '朱雀', '翼': '朱雀', '轸': '朱雀',
+            '角': '青龙', '亢': '青龙', '氐': '青龙', '房': '青龙', '心': '青龙', '尾': '青龙', '箕': '青龙'
+        };
+        const MANSION28_WX_COLOR = {
+            '青龙': '#3d8f4a', '玄武': '#4a7fc4', '白虎': '#c8c4bc', '朱雀': '#c45c4a'
+        };
+
+        function buildMansion28Cells() {
+            return MANSION28_NAMES.map((name, i) => ({
+                name,
+                palace: MANSION28_PALACE[name] || '玄武',
+                angle: normDeg(i * MANSION28_DEG + MANSION28_HALF)
+            }));
+        }
+
+        const MANSION28_CELLS = buildMansion28Cells();
+
+        const GUA64_SECTOR_DEG = 5.625;
+        const GUA64_SECTOR_HALF = GUA64_SECTOR_DEG / 2;
+
+        /** 《周易》卦序 → Unicode ䷀–䷿（0x4DC0 起） */
+        const GUA64_ZHOU_ORDER = {
+            '111111': 1, '000000': 2, '010001': 3, '100010': 4, '010111': 5, '111010': 6,
+            '000010': 7, '010000': 8, '110111': 9, '111011': 10, '000111': 11, '111000': 12,
+            '111101': 13, '101111': 14, '000100': 15, '001000': 16, '011001': 17, '100110': 18,
+            '000011': 19, '110000': 20, '101001': 21, '100101': 22, '100000': 23, '000001': 24,
+            '111001': 25, '100111': 26, '100001': 27, '011110': 28, '010010': 29, '101101': 30,
+            '011100': 31, '001110': 32, '111100': 33, '001111': 34, '101000': 35, '000101': 36,
+            '110101': 37, '101011': 38, '010100': 39, '001010': 40, '100011': 41, '110001': 42,
+            '011111': 43, '111110': 44, '011000': 45, '000110': 46, '011010': 47, '010110': 48,
+            '011101': 49, '101110': 50, '001001': 51, '100100': 52, '110100': 53, '001011': 54,
+            '001101': 55, '101100': 56, '110110': 57, '011011': 58, '110010': 59, '010011': 60,
+            '110011': 61, '001100': 62, '010101': 63, '101010': 64
+        };
+
+        const GUA64_BY_BINARY = {
+            '111111': '乾为天', '000000': '坤为地', '010001': '水雷屯', '100010': '山水蒙',
+            '010111': '水天需', '111010': '天水讼', '000010': '地水师', '010000': '水地比',
+            '110111': '风天小畜', '111011': '天泽履', '000111': '地天泰', '111000': '天地否',
+            '111101': '天火同人', '101111': '火天大有', '000100': '山地谦', '001000': '雷地豫',
+            '011001': '泽雷随', '100110': '山风蛊', '000011': '地泽临', '110000': '风地观',
+            '101001': '火雷噬嗑', '100101': '山火贲', '100000': '山地剥', '000001': '地雷复',
+            '111001': '天雷无妄', '100111': '山天大畜', '100001': '山雷颐', '011110': '泽风大过',
+            '010010': '坎为水', '101101': '离为火', '011100': '泽山咸', '001110': '雷风恒',
+            '111100': '天山遯', '001111': '雷天大壮', '101000': '火地晋', '000101': '地火明夷',
+            '110101': '风火家人', '101011': '火泽睽', '010100': '水山蹇', '001010': '雷水解',
+            '100011': '山泽损', '110001': '风雷益', '011111': '泽天夬', '111110': '天风姤',
+            '011000': '泽地萃', '000110': '地风升', '011010': '泽水困', '010110': '水风井',
+            '011101': '泽火革', '101110': '火风鼎', '001001': '震为雷', '100100': '艮为山',
+            '110100': '风山渐', '001011': '雷泽归妹', '001101': '雷火丰', '101100': '火山旅',
+            '110110': '巽为风', '011011': '兑为泽', '110010': '风水涣', '010011': '水泽节',
+            '110011': '风泽中孚', '001100': '雷山小过', '010101': '水火既济', '101010': '火水未济'
+        };
+
+        /**
+         * 玄空先天圆图：子中 0° 起地雷复，顺时针；0°～180° 阳卦复→乾；180°～360° 阴卦姤→坤
+         * （邵雍《周易本义》圆图左半阳升、右半阴升，罗盘以子午正针顺时针读）
+         */
+        const XUANKONG64_BINARIES = [
+            '000001', '100001', '010001', '110001', '001001', '101001', '011001', '111001',
+            '000101', '100101', '010101', '110101', '001101', '101101', '011101', '111101',
+            '111011', '110011', '101011', '100011', '011011', '010011', '001011', '000011',
+            '000111', '100111', '010111', '110111', '001111', '101111', '011111', '111111',
+            '111110', '011110', '101110', '001110', '110110', '010110', '100110', '000110',
+            '111010', '011010', '101010', '001010', '110010', '010010', '100010', '000010',
+            '111100', '011100', '101100', '001100', '110100', '010100', '100100', '000100',
+            '111000', '011000', '101000', '001000', '110000', '010000', '100000', '000000'
+        ];
+
+        /** 八卦五行（上卦 / 下卦爻线着色） */
+        const BAGUA_WUXING = {
+            '乾': '金', '坤': '土', '震': '木', '巽': '木',
+            '坎': '水', '离': '火', '艮': '土', '兑': '金'
+        };
+
+        const TRIGRAM_BY_BITS = {
+            '000': '坤', '001': '震', '010': '坎', '011': '兑',
+            '100': '艮', '101': '离', '110': '巽', '111': '乾'
+        };
+
+        function trigramFromBinarySlice(bits) {
+            const key = bits.map(b => (b ? '1' : '0')).join('');
+            return TRIGRAM_BY_BITS[key] || '坤';
+        }
+
+        /** 初至上爻，下三爻取下卦五行色，上三爻取上卦五行色 */
+        function gua64YaoStrokeColor(binary, lineIndex) {
+            const lines = binary.split('').map(ch => ch === '1');
+            const bagua = lineIndex < 3
+                ? trigramFromBinarySlice(lines.slice(0, 3))
+                : trigramFromBinarySlice(lines.slice(3, 6));
+            const wx = BAGUA_WUXING[bagua] || '土';
+            return WX_COLOR[wx];
+        }
+
+        function gua64DisplayName(binary) {
+            return GUA64_BY_BINARY[binary] || '？';
+        }
+
+        function gua64Unicode(binary) {
+            const n = GUA64_ZHOU_ORDER[binary];
+            return n ? String.fromCodePoint(0x4DC0 + n - 1) : '';
+        }
+
+        function buildXuankong64Cells() {
+            return XUANKONG64_BINARIES.map((binary, i) => ({
+                binary,
+                angle: normDeg(i * GUA64_SECTOR_DEG + GUA64_SECTOR_HALF),
+                name: gua64DisplayName(binary),
+                symbol: gua64Unicode(binary)
+            }));
+        }
+
+        const XUANKONG64_CELLS = buildXuankong64Cells();
+
+        function normDeg(d) {
+            return ((d % 360) + 360) % 360;
+        }
+
+        /** 三元盘二十四山阴阳（非三合纳甲） */
+        const SHAN24_YANG = new Set([
+            '乾', '坤', '艮', '巽', '甲', '庚', '丙', '壬',
+            '寅', '申', '巳', '亥'
+        ]);
+
+        /** 三合罗盘二十四山净阴净阳（阳 12 / 阴 12） */
+        const SHAN24_SANHE_YANG = new Set([
+            '乾', '甲', '坤', '乙', '壬', '子', '癸', '申', '辰', '寅', '午', '戌'
+        ]);
+
+        /** 二十四山五行（与六爻排盘天干、地支、八卦一致） */
+        const SHAN24_WUXING = {
+            '甲': '木', '乙': '木', '丙': '火', '丁': '火', '戊': '土', '己': '土',
+            '庚': '金', '辛': '金', '壬': '水', '癸': '水',
+            '子': '水', '丑': '土', '寅': '木', '卯': '木', '辰': '土', '巳': '火',
+            '午': '火', '未': '土', '申': '金', '酉': '金', '戌': '土', '亥': '水',
+            '乾': '金', '坤': '土', '艮': '土', '巽': '木', '震': '木', '离': '火', '坎': '水', '兑': '金'
+        };
+
+        function shan24Wuxing(name) {
+            return SHAN24_WUXING[name] || '土';
+        }
+
+        /**
+         * 后天八卦八宫 × 三山（地、天、人，顺时针）
+         * 与八方扇区三等分对齐：宫心 −15° / 0° / +15°
+         */
+        const SANYUAN24_PALACES = [
+            { palace: '坎', dir: '北',     names: ['壬', '子', '癸'] },
+            { palace: '艮', dir: '东北',   names: ['丑', '艮', '寅'] },
+            { palace: '震', dir: '东',     names: ['甲', '卯', '乙'] },
+            { palace: '巽', dir: '东南',   names: ['辰', '巽', '巳'] },
+            { palace: '离', dir: '南',     names: ['丙', '午', '丁'] },
+            { palace: '坤', dir: '西南',   names: ['未', '坤', '申'] },
+            { palace: '兑', dir: '西',     names: ['庚', '酉', '辛'] },
+            { palace: '乾', dir: '西北',   names: ['戌', '乾', '亥'] }
+        ];
+
+        function buildSanyuan24Cells() {
+            const cells = [];
+            SANYUAN24_PALACES.forEach((pal, oi) => {
+                const hub = HOUTIAN[oi].angle;
+                pal.names.forEach((name, ti) => {
+                    cells.push({
+                        name,
+                        angle: normDeg(hub + (ti - 1) * 15),
+                        yang: SHAN24_YANG.has(name),
+                        palace: pal.palace,
+                        dir: pal.dir,
+                        yuan: ['地元', '天元', '人元'][ti]
+                    });
+                });
+            });
+            return cells;
+        }
+
+        const SANYUAN24_CELLS = buildSanyuan24Cells();
+
+        /** 地盘正针（子 0°）：人盘 −7.5°、天盘 +7.5°，字序相同 */
+        const SANHE24_ZHENG_ORDER = [
+            '子', '癸', '丑', '艮', '寅', '甲', '卯', '乙',
+            '辰', '巽', '巳', '丙', '午', '丁', '未', '坤',
+            '申', '庚', '酉', '辛', '戌', '乾', '亥', '壬'
+        ];
+
+        function buildSanheDipanCells() {
+            return SANYUAN24_PALACES.flatMap((pal, oi) => {
+                const hub = HOUTIAN[oi].angle;
+                return pal.names.map((name, ti) => ({
+                    name,
+                    angle: normDeg(hub + (ti - 1) * 15),
+                    yang: SHAN24_SANHE_YANG.has(name)
+                }));
+            });
+        }
+
+        function buildSanheShiftedCells(offsetDeg) {
+            return SANHE24_ZHENG_ORDER.map((name, i) => ({
+                name,
+                angle: normDeg(i * (360 / 24) + offsetDeg),
+                yang: SHAN24_SANHE_YANG.has(name)
+            }));
+        }
+
+        const SANHE_DIPAN_CELLS = buildSanheDipanCells();
+        const SANHE_RENPAN_CELLS = buildSanheShiftedCells(-7.5);
+        const SANHE_TIANPAN_CELLS = buildSanheShiftedCells(7.5);
+
+        /**
+         * 山名 → 节气（口诀按正针山名记述）
+         * 盘面填入位置：以天盘缝针为准，与同 +7.5° 的「24山天盘三合盘」逐格对齐
+         */
+        const JIEQI24_BY_SHAN = {
+            艮: '立春', 寅: '雨水', 甲: '惊蛰', 卯: '春分', 乙: '清明', 辰: '谷雨',
+            巽: '立夏', 巳: '小满', 丙: '芒种', 午: '夏至', 丁: '小暑', 未: '大暑',
+            坤: '立秋', 申: '处暑', 庚: '白露', 酉: '秋分', 辛: '寒露', 戌: '霜降',
+            乾: '立冬', 亥: '小雪', 壬: '大雪', 子: '冬至', 癸: '小寒', 丑: '大寒'
+        };
+
+        const JIEQI24_CELLS = SANHE_TIANPAN_CELLS.map(cell => ({
+            angle: cell.angle,
+            shan: cell.name,
+            jieqi: JIEQI24_BY_SHAN[cell.name]
+        }));
+
+        /**
+         * 穿山七十二龙（地盘正针，顺时针；左=sub0，中=sub1，右=sub2）
+         * 八干四维中格大空亡；摘自你提供的逐山三格表。
+         */
+        const CHUANSHAN72_BY_SHAN = {
+            壬: ['甲子', null, '癸亥'],
+            子: ['丙子', '戊子', '庚子'],
+            癸: ['乙丑', null, '壬子'],
+            丑: ['丁丑', '己丑', '辛丑'],
+            艮: ['癸丑', null, '丙寅'],
+            寅: ['戊寅', '庚寅', '壬寅'],
+            甲: ['甲寅', null, '丁卯'],
+            卯: ['己卯', '辛卯', '癸卯'],
+            乙: ['乙卯', null, '戊辰'],
+            辰: ['庚辰', '壬辰', '甲辰'],
+            巽: ['丙辰', null, '己巳'],
+            巳: ['辛巳', '癸巳', '乙巳'],
+            丙: ['丁巳', null, '庚午'],
+            午: ['壬午', '甲午', '丙午'],
+            丁: ['辛未', null, '壬申'],
+            未: ['癸未', '乙未', '丁未'],
+            坤: ['戊申', null, '癸酉'],
+            申: ['甲申', '丙申', '戊申'],
+            庚: ['甲戌', null, '乙亥'],
+            酉: ['乙酉', '丁酉', '己酉'],
+            辛: ['丙戌', null, '丁亥'],
+            戌: ['戊戌', '庚戌', '壬戌'],
+            乾: ['癸亥', null, '甲子'],
+            亥: ['乙亥', '丁亥', '辛亥']
+        };
+
+        function buildChuanshan72Cells() {
+            const cells = [];
+            SANHE_DIPAN_CELLS.forEach(m => {
+                const slots = CHUANSHAN72_BY_SHAN[m.name];
+                if (!slots) return;
+                slots.forEach((ganzhi, subIndex) => {
+                    cells.push({
+                        shan: m.name,
+                        angle: normDeg(m.angle + (subIndex - 1) * 5),
+                        subIndex,
+                        ganzhi,
+                        blank: ganzhi == null
+                    });
+                });
+            });
+            return cells;
+        }
+
+        const CHUANSHAN72_CELLS = buildChuanshan72Cells();
+
+        /** 百二十分金：丙丁庚辛为珠宝旺相（写字）；甲壬乙癸戊己留白（孤虚、龟甲） */
+        const FENJIN120_WRITE_STEM = new Set(['丙', '丁', '庚', '辛']);
+
+        /**
+         * 《罗经透解》三合正针百二分金：同宫两山共用一套五分金（每山 5 格从左至右）
+         * 壬↔亥、子↔癸、丑↔艮、寅↔甲、卯↔乙、辰↔巽、巳↔丙、午↔丁、未↔坤、申↔庚、酉↔辛、戌↔乾
+         */
+        const FENJIN120_BY_SHAN = {
+            壬: ['乙亥', '丁亥', '己亥', '辛亥', '癸亥'],
+            亥: ['乙亥', '丁亥', '己亥', '辛亥', '癸亥'],
+            子: ['甲子', '丙子', '戊子', '庚子', '壬子'],
+            癸: ['甲子', '丙子', '戊子', '庚子', '壬子'],
+            丑: ['乙丑', '丁丑', '己丑', '辛丑', '癸丑'],
+            艮: ['乙丑', '丁丑', '己丑', '辛丑', '癸丑'],
+            寅: ['甲寅', '丙寅', '戊寅', '庚寅', '壬寅'],
+            甲: ['甲寅', '丙寅', '戊寅', '庚寅', '壬寅'],
+            卯: ['乙卯', '丁卯', '己卯', '辛卯', '癸卯'],
+            乙: ['乙卯', '丁卯', '己卯', '辛卯', '癸卯'],
+            辰: ['甲辰', '丙辰', '戊辰', '庚辰', '壬辰'],
+            巽: ['甲辰', '丙辰', '戊辰', '庚辰', '壬辰'],
+            巳: ['乙巳', '丁巳', '己巳', '辛巳', '癸巳'],
+            丙: ['乙巳', '丁巳', '己巳', '辛巳', '癸巳'],
+            午: ['甲午', '丙午', '戊午', '庚午', '壬午'],
+            丁: ['甲午', '丙午', '戊午', '庚午', '壬午'],
+            未: ['乙未', '丁未', '己未', '辛未', '癸未'],
+            坤: ['乙未', '丁未', '己未', '辛未', '癸未'],
+            申: ['甲申', '丙申', '戊申', '庚申', '壬申'],
+            庚: ['甲申', '丙申', '戊申', '庚申', '壬申'],
+            酉: ['乙酉', '丁酉', '己酉', '辛酉', '癸酉'],
+            辛: ['乙酉', '丁酉', '己酉', '辛酉', '癸酉'],
+            戌: ['甲戌', '丙戌', '戊戌', '庚戌', '壬戌'],
+            乾: ['甲戌', '丙戌', '戊戌', '庚戌', '壬戌']
+        };
+
+        function buildFenjin120Cells() {
+            const cells = [];
+            SANHE_DIPAN_CELLS.forEach(m => {
+                const five = FENJIN120_BY_SHAN[m.name];
+                if (!five) return;
+                five.forEach((ganzhi, sub) => {
+                    cells.push({
+                        shan: m.name,
+                        angle: normDeg(m.angle + (sub - 2) * 3),
+                        ganzhi,
+                        showText: FENJIN120_WRITE_STEM.has(ganzhi[0])
+                    });
+                });
+            });
+            return cells;
+        }
+
+        const FENJIN120_CELLS = buildFenjin120Cells();
+
+        /** 龟甲空亡（戊子旬十二支，中格有字亦忌） */
+        const CHUANSHAN72_GUIJIA = new Set([
+            '戊子', '己丑', '庚寅', '辛卯', '壬辰', '癸巳',
+            '甲午', '乙未', '丙申', '丁酉', '戊戌', '己亥'
+        ]);
+
+        /**
+         * 八煞黄泉（与第 6 圈同格、按坐山名）
+         * 其余十二山（子丑寅卯…）留空
+         */
+        const BASHA_HUANGQUAN_TEXT = {
+            壬: '乾', 癸: '艮', 甲: '艮', 乙: '巽', 丙: '巽', 丁: '坤',
+            庚: '坤', 辛: '乾', 艮: '甲癸', 巽: '乙丙', 坤: '庚丁', 乾: '辛壬'
+        };
+
+        /** 零度起整圆 24 等分（0°、15°…），三合人盘 / 天盘用 */
+        const SHAN24_ZERO_STEP = 360 / 24;
+
+        const LAYER_INTRO = {
+            jiugong_9: {
+                title: '后天九宫八卦',
+                html: `
+<h2>后天九宫八卦（预览）</h2>
+<p>天池上的方正九宫，按<strong>上南下北、左东右西</strong>读盘：自上而下洛书数为 <strong>4—9—2、3—5—7、8—1—6</strong>。各格含卦名、八卦符号、类象、六亲、五行色，并标注洗手间吉位（7、8 宫 ✅，其余 ❌）。本层为叠盘预览，后续可单独拆为独立九宫模块。</p>`
+            },
+            sanyuan24: {
+                title: '24山三元盘',
+                html: `
+<h2>24山三元盘</h2>
+<p>地盘正针一层，把 360° 分为二十四山，每山 15°。三元盘以<strong>天、地、人三元龙</strong>与<strong>阴阳</strong>为核心，兼向、玄空挨星时最忌「阴阳差错」。</p>
+<h3>一卦三山：地 → 天 → 人</h3>
+<p>口诀：<strong>地、天、人</strong>（一卦内顺时针，左→中→右）：</p>
+<ul>
+<li>第一字 = 地元龙</li>
+<li>中间字 = 天元龙</li>
+<li>第三字 = 人元龙</li>
+</ul>
+<h3>八宫逐卦</h3>
+<ul>
+<li>坎（北）：壬、子、癸</li>
+<li>艮（东北）：丑、艮、寅</li>
+<li>震（东）：甲、卯、乙</li>
+<li>巽（东南）：辰、巽、巳</li>
+<li>离（南）：丙、午、丁</li>
+<li>坤（西南）：未、坤、申</li>
+<li>兑（西）：庚、酉、辛</li>
+<li>乾（西北）：戌、乾、亥</li>
+</ul>
+<h3>三元阴阳（三元盘重点）</h3>
+<ul>
+<li><strong>天元龙</strong>：乾、坤、艮、巽（阳）；子、午、卯、酉（阴）</li>
+<li><strong>地元龙</strong>：甲、庚、丙、壬（阳）；辰、戌、丑、未（阴）</li>
+<li><strong>人元龙</strong>：寅、申、巳、亥（阳）；乙、辛、丁、癸（阴）</li>
+</ul>
+<div class="note">
+<p>盘面：阳山白底黑字，阴山黑底浅字。本盘圈格色仅依三元阴阳，与三合盘红黑山法不同。</p>
+<p><strong>三元 vs 三合：</strong>三合常用三针三盘（地盘 / 人盘 / 天盘，错开 7.5°）消砂纳水；三元正针一层为主，外圈侧重六十四卦、洛书九星、元运等，服务玄空飞星，一般不设人盘天盘。</p>
+</div>`
+            },
+            basha_huangquan: {
+                title: '八煞黄泉',
+                html: `
+<h2>八煞黄泉</h2>
+
+<h3>一、什么是八煞黄泉？</h3>
+<p>八煞黄泉，又称八路黄泉，是传统风水中的一种方位判断方法，主要用于判断房屋坐向与周围水路方位之间的关系。</p>
+<p>传统上主要用于风水水法，结合房屋坐向，判断特定方位的来水、去水是否犯八煞黄泉。部分流派也会结合道路、门路等周围环境进行判断。</p>
+
+<h3>二、先认识二十四山</h3>
+<p>这里所说的「山」，并不是指现实中的山，而是罗盘上的方位名称。</p>
+<p>传统罗盘将 360° 划分为 24 个方位，每个方位占 15°，称为二十四山。</p>
+<p>二十四山由三种名称组成：</p>
+<ol style="padding-left:1.2rem;margin:0.35rem 0;font-size:0.78rem;line-height:1.55;color:rgba(255,255,255,0.82)">
+<li>十二地支：子、丑、寅、卯、辰、巳、午、未、申、酉、戌、亥。</li>
+<li>八天干：甲、乙、丙、丁、庚、辛、壬、癸。</li>
+<li>四卦：乾、坤、艮、巽。</li>
+</ol>
+<p>三者合计 24 个方位。</p>
+<p>本层八煞黄泉的标记，以传统三合罗盘常用的地盘正针二十四山方位为参照。</p>
+
+<h3>三、八煞黄泉的盘面规律</h3>
+<p>八煞黄泉这一层共有 24 个方位格，其中 12 个格子标有文字，另外 12 个格子留空。</p>
+<p>它的标记分为两类：</p>
+
+<p><strong>【第一类：八个天干方位】</strong></p>
+<p>在八个天干对应的方位格内，标记其对应的卦名：</p>
+<ul>
+<li>庚山 → 坤</li>
+<li>丁山 → 坤</li>
+<li>乙山 → 巽</li>
+<li>丙山 → 巽</li>
+<li>甲山 → 艮</li>
+<li>癸山 → 艮</li>
+<li>辛山 → 乾</li>
+<li>壬山 → 乾</li>
+</ul>
+
+<p><strong>【第二类：四个卦方位】</strong></p>
+<p>在四个卦对应的方位格内，标记与其对应的两个天干：</p>
+<ul>
+<li>坤山 → 庚丁</li>
+<li>巽山 → 乙丙</li>
+<li>艮山 → 甲癸</li>
+<li>乾山 → 辛壬</li>
+</ul>
+
+<p>十二个地支方位则不标记文字，保持空白。</p>
+<p>因此，看到盘面上的文字，就可以直接识别对应的八煞黄泉关系。</p>
+
+<h3>四、八煞黄泉口诀</h3>
+<p style="line-height:1.75;margin:0.35rem 0">
+庚丁坤上是黄泉，<br>
+坤向庚丁不可言。<br><br>
+乙丙须防巽水先，<br>
+巽向乙丙祸亦然。<br><br>
+甲癸向中忧见艮，<br>
+艮向须知甲癸嫌。<br><br>
+辛壬水路怕当乾，<br>
+乾向辛壬祸亦然。
+</p>
+
+<h3>五、实际使用</h3>
+
+<p><strong>01. 测出房屋整体坐向后，如果对应八煞黄泉不为空，则需要重点排查对应方位的水体</strong></p>
+<ul>
+<li>测房屋整体坐向：通常在房屋中心位置测量。</li>
+<li>测某个房间的坐向：如果你单独判断卧室、店铺等空间，则测该空间自身的朝向，不能直接代替整套住宅的坐向。</li>
+</ul>
+
+<p><strong>02. 检查这个方位有没有水</strong></p>
+<p><strong>情况一：没有明显水体</strong><br>例如坤方没有河流、池塘、水渠等水体。<br>在专门论水的八路黄泉规则里，没有形成该条水煞的判断条件，这一条水法暂时不构成犯煞。</p>
+<p class="note" style="margin-top:0.5rem">这并不等于整套风水判断就是吉。</p>
+
+<p style="margin-top:0.65rem"><strong>情况二：有水</strong><br>如果坤方有河流、池塘、水渠等，就继续判断水流与房屋的关系。</p>
+
+<p><strong>03. 具体分析水流——不同流派怎么判断？</strong></p>
+
+<p><strong>① 八路黄泉（以忌黄泉方来水为主的解释）</strong></p>
+<p>这一派的核心规则是：<br>忌黄泉方的水朝房屋、穴场方向而来。</p>
+<p>例如庚向，坤方为黄泉：</p>
+<ul>
+<li>坤方有水，且水从坤方朝房屋汇来 → 按此派规则，犯黄泉。</li>
+<li>坤方有河流，但水只是从房屋旁经过，并非从坤方朝房屋来 → 不能仅凭坤方有河就判犯，需要结合水流方向及其具体形势。</li>
+</ul>
+
+<p><strong>② 三合水法：结合水的来去、长生旺衰判断</strong></p>
+<p>这一派不会只看「黄泉方有没有水」，而是结合坐向所属的三合局、长生十二宫，以及水的来去位置综合判断。</p>
+<p>具体会看：</p>
+<ul>
+<li>来水方：水从哪个二十四山方位进入明堂或靠近房屋。</li>
+<li>去水方：水最终从哪个方位流出。</li>
+<li>水是否流破相应的生旺位、官禄位、墓库位等。</li>
+<li>来水与去水组合是否符合该坐向的水法要求。</li>
+</ul>
+<p>有些三合水法认为，某些黄泉方的水如果是来水，反而可能属于吉水；如果从特定方位流出去，才构成流破吉位、犯黄泉。</p>
+<p>例如某些庚向的具体水法解释中，坤方来水与坤方去水的判法不同，不能直接把「庚向 + 坤方有水」等同于犯煞。</p>
+<div class="note">
+<p><strong>想学习的话看：《地理五诀》</strong><br>这个体系下的三合水法核心的分析顺序是：先看水口 → 定四大局 → 排十二长生 → 查来水、去水分别落在哪一宫 → 判断是否合局。</p>
+</div>
+
+<p style="margin-top:0.75rem"><strong>③ 反复黄泉 / 八路黄泉的另一种判法</strong></p>
+<p>有些传承将黄泉方的来水和去水都列为禁忌，同时还把开门、放水、道路等纳入检查。</p>
+<p>按这种解释：</p>
+<ul>
+<li>黄泉方有来水 → 忌。</li>
+<li>黄泉方有去水 → 也忌。</li>
+<li>黄泉方开门、放水、道路直冲等 → 也可能列为犯忌。</li>
+</ul>`
+            },
+            chuanshan_72: {
+                title: '穿山七十二龙',
+                html: `
+<h2>穿山七十二龙</h2>
+
+<h3>含义</h3>
+<p>一共 72 格；60 格写甲子干支，代表有龙脉生气；12 个<strong>空白</strong>格子 = 大空亡（落在八干四维正中），传统认为此处气混杂，要避开。</p>
+<p>另外还有 12 个干支叫<strong>龟甲空亡</strong>（戊子、己丑、庚寅、辛卯、壬辰、癸巳、甲午、乙未、丙申、丁酉、戊戌、己亥），格子有文字，但传统也尽量避开。盘面此类格为<strong>黑底</strong>。</p>
+
+<p>举例统一用：<strong>坐子向午（坐北朝南）</strong>。先把前后、坐、向全部定义如下。</p>
+
+<p><strong>1. 房子前面（向首、向方）</strong><br>
+大门朝外的这一侧（朝南，午方）。人站在屋里出门，脸对着的这一边，叫<strong>【向】</strong>。作用：收外面的山水、明堂、水路之气；这一头<strong>不用</strong>穿山七十二龙卡空亡。</p>
+
+<p><strong>2. 房子后面（坐山、坐方）</strong><br>
+和大门正对相反的后墙这一侧（朝北，子方）。人站在屋里，后背靠着的这一面，叫<strong>【坐山】</strong>。七十二龙、120 分金，<strong>重点看这一头</strong>。</p>
+<p>✅ 一句话记：<strong>脸对 = 向（前）</strong>，<strong>背靠 = 坐（后）</strong></p>
+
+<p><strong>3. 来龙 / 后山</strong>（格入首龙的测点，≠ 房子后墙）<br>
+房子坐山（北面）往更远的后方走，山脉快要落到这块地基、收束变细的那一段（束咽、过峡），是龙脉来的源头。</p>
+<p>👉 重点区分：房子后墙 ≠ 来龙。后墙是房子本身的后背；来龙是远处靠山龙脉。</p>
+
+<h3>穿山七十二龙是什么</h3>
+<ul>
+<li><strong>基准：</strong>地盘正针二十四山</li>
+<li><strong>划分：</strong>每一山 15°，平均分成 3 格，一格 5°；24×3 = 72 龙</li>
+<li><strong>格子：</strong>有干支 = 有生气；八干四维中间那一格 = <strong>大空亡（空白）</strong>，传统认为气杂，不能用</li>
+<li><strong>核心用途：</strong>两件事 — ① 格入首龙；② 复核坐山</li>
+</ul>
+
+<h3>实操两步（用七十二龙），顺序不能颠倒</h3>
+
+<div class="intro-note-block">
+<p class="intro-note-title">第一步：格入首龙（测龙脉本身好不好）</p>
+<p><strong>📍 测点：</strong>后山龙脉束咽处（不是房子中心点、不是紧贴后墙）</p>
+<p><strong>操作：</strong>罗盘放在龙脉最后收窄这一节，读出这条来龙落在七十二龙哪一格。</p>
+<p><strong>要求：</strong>不能落在七十二龙的大空亡空白格，必须落在有干支的格子里。</p>
+<p><strong>解读：</strong>龙脉入首不空亡，代表这条龙本身有纯正生气，是合格的龙。</p>
+<p>👉 如果这里落空亡：龙不行，直接放弃，后面不用看立向、分金。</p>
+<p><strong>补充：</strong>城市楼房没有天然山脉，很多风水师会省略这一步，直接做第二步。</p>
+</div>
+
+<div class="intro-note-block">
+<p class="intro-note-title">第二步：房子中心点，立向 + 复核坐山（七十二龙）</p>
+<p><strong>📍 测点：</strong>房子整体中心点</p>
+<p><strong>操作：</strong>罗盘放中心，天心十字红线，拉一条直线：</p>
+<ul>
+<li>红线一头 → 坐山（后、北，子）</li>
+<li>红线另一头 → 向首（前、南，午）</li>
+</ul>
+<p>👉 这条贯穿前后的整条线，就叫<strong>【立向线】</strong>。</p>
+<p>七十二龙在这里只检查：红线<strong>【坐山这一端（北边子）】</strong>落在七十二龙哪一格。</p>
+<p><strong>要求：</strong>坐山这一头，也不能骑在七十二龙的大空亡空白格上。</p>
+<p>✅ 这一关过了：代表这个坐北朝南的大方向（5° 粗范围）是可用的。</p>
+<p>❌ <strong>注意：</strong>朝向那头（南边午），不用七十二龙检查空亡；向首吉凶交给人盘消砂、天盘纳水。</p>
+</div>
+
+<h3>衔接后面 120 分金</h3>
+<p>七十二龙是 5° 粗筛，合格之后，再用 120 分金（一格 3°），依然只调<strong>【坐山（北端子）】</strong>，把红线挪到丙、丁、庚、辛珠宝分金上，精细选最优刻度。</p>
+
+<h3>极简浓缩版（方便你存）</h3>
+<ol style="padding-left:1.2rem;margin:0.35rem 0;font-size:0.78rem;line-height:1.55;color:rgba(255,255,255,0.82)">
+<li>前 = 向（大门朝外，朝南）；后 = 坐（后背后墙，朝北）</li>
+<li>格入首龙：去远处后山龙脉测点，七十二龙看龙，不空亡才合格</li>
+<li>立向：房子中心拉一条从前到后的天心红线；七十二龙只核验红线背靠的坐山一端，避开大空亡</li>
+<li>朝向一端，不归七十二龙管</li>
+</ol>`
+            },
+            fenjin_120: {
+                title: '一百二十分金',
+                html: `
+<h2>一百二十分金（正针分金）</h2>
+<p><strong>基准：</strong>地盘正针二十四山。每山 15° 再切成 5 格，一格 3°，一圈合计 120 份。</p>
+
+<h3>作用</h3>
+<p>七十二龙是 5° 粗筛坐山，120 分金是 3° 精细挑坐山的吉线。老话：<strong>分金差一线，富贵不相见</strong>。</p>
+
+<h3>取舍标准</h3>
+<ul>
+<li>天干是<strong>丙、丁、庚、辛</strong> → 珠宝旺相分金（可用）</li>
+<li><strong>甲、壬</strong> = 孤；<strong>乙、癸</strong> = 虚；<strong>戊、己</strong> = 龟甲空亡（避开、罗盘留白）</li>
+</ul>
+<p>👉 <strong>重点：只看坐山这一端，朝向不用它卡。</strong></p>
+
+<h3>前置条件</h3>
+<p>七十二龙流程已合格，否则不必做这一步。</p>
+
+<h3>测量位置</h3>
+<p>房子中心点。例如坐北朝南，只看<strong>坐向（北）</strong>要落在分金 3° 格内，不能落在分界线上。</p>`
+            },
+            xuankong_64: {
+                title: '玄空先天六十四卦',
+                html: `
+<h2>玄空先天六十四卦</h2>
+<p>⚠️这套是玄空大卦体系，不和72龙、120分金一起叠加校验，两套选一套用</p>
+<ol style="padding-left:1.2rem;margin:0.35rem 0;font-size:0.78rem;line-height:1.55;color:rgba(255,255,255,0.82)">
+<li>测点：房子中心点。</li>
+<li>天心红线，只看坐山端落在哪个5.625°卦区间内，不要压线(骑缝）。交界为两卦之气混杂，不成一卦纯清，不取用(房子建造前测，遇到这种情况微微偏一丢丢就好）。</li>
+</ol>
+
+<div class="intro-remark-block">
+<h3>备注 · 六十四卦方位与角度对应说明</h3>
+<p>目前市面上常见的先天六十四卦圆图，在角度起点的设置上存在两种排法：</p>
+<ol style="padding-left:1.15rem;margin:0.3rem 0;">
+<li><strong>交界线对零度</strong>：将正北 0°（360°）设在坤卦与复卦的交界处。</li>
+<li><strong>卦中心对零度</strong>：将正北 0°（360°）设在复卦的中心位置。</li>
+</ol>
+<p>本罗盘采用第一种方式：<strong>以坤卦与复卦的交界处作为正北 0°（360°）的起点</strong>，即冬至子中对应坤、复两卦的交界，而非复卦中心。</p>
+<p><strong>文献依据及出处：</strong></p>
+<h4>一、《易学四同别录》——明代季本撰</h4>
+<p>《伏羲六十四卦方位图》篇中引用双湖胡氏的解释：</p>
+<blockquote>图既成，坤、复间为冬至子中，同人、临间为春分卯中，乾、姤间为夏至午中，师、遁间为秋分酉中，自合四时运行之序。</blockquote>
+<p>这段文字明确指出：坤卦与复卦之间的交界处，就是冬至子中的位置。</p>
+<h4>二、《图书编》——明代章潢撰</h4>
+<p>《先天六十四卦内方外圆图说》中记载：</p>
+<blockquote>所以阳生于坤、复之交子中也。</blockquote>
+<p>意思是阳气初生的冬至位置，在坤卦与复卦的交界处，即子中。</p>
+<p>该书《先天图总论》中也有类似记载：</p>
+<blockquote>阳生于坤、复之交，子中也。</blockquote>
+</div>`
+            },
+            jieqi24: {
+                title: '二十四节气',
+                html: `
+<h2>24节气</h2>
+
+<h3>1. 二十四节气对应关系</h3>
+<p>（参考基准：<strong>24山天盘缝针三合盘</strong>，依据《罗经解》节气与缝针方位理论）</p>
+<ul>
+<li>艮 — 立春</li>
+<li>寅 — 雨水</li>
+<li>甲 — 惊蛰</li>
+<li>卯 — 春分</li>
+<li>乙 — 清明</li>
+<li>辰 — 谷雨</li>
+<li>巽 — 立夏</li>
+<li>巳 — 小满</li>
+<li>丙 — 芒种</li>
+<li>午 — 夏至</li>
+<li>丁 — 小暑</li>
+<li>未 — 大暑</li>
+<li>坤 — 立秋</li>
+<li>申 — 处暑</li>
+<li>庚 — 白露</li>
+<li>酉 — 秋分</li>
+<li>辛 — 寒露</li>
+<li>戌 — 霜降</li>
+<li>乾 — 立冬</li>
+<li>亥 — 小雪</li>
+<li>壬 — 大雪</li>
+<li>子 — 冬至</li>
+<li>癸 — 小寒</li>
+<li>丑 — 大寒</li>
+</ul>
+
+<h3>注</h3>
+
+<div class="intro-note-block">
+<p class="intro-note-title">※ 24山三合盘天地人三盘的区别</p>
+<ul>
+<li><strong>地盘（正针）</strong>：对齐地磁磁针，用来定房屋坐向、格龙，是本局的基准，不对应太阳黄道。</li>
+<li><strong>人盘（中针）</strong>：偏移 7.5°，专门用来消砂，看四周凸起高大之物（山、高楼等），和太阳节气无关。</li>
+<li><strong>天盘（缝针）</strong>：对齐太阳黄道真子午，设计之初就对接天象，用来纳水，同时配套二十四节气，做太阳到山、太阳到向择日。</li>
+</ul>
+</div>
+
+<div class="intro-note-block">
+<p class="intro-note-title">※ 为什么基准选天盘、不选地盘</p>
+<p>地盘依据地磁（指南针）；节气是太阳在黄道运行的规律，属于天道，对应的是日影真南北，古法则以 7.5° 的差值把天盘转出，匹配太阳方位，所以节气和天盘一一对应。</p>
+</div>
+
+<div class="intro-note-block">
+<p class="intro-note-title">※ 为什么基准不用三元盘</p>
+<p>三元玄空是另一套独立理气体系，核心依托洛书九星、元运飞星；标准三元盘只有一圈二十四山，没有三合这种错开的天盘缝针，它本身的理论不依靠太阳节气来断宅吉凶。就算综合盘印有节气，也只是借用三合的择日工具，不是三元原生内容。</p>
+</div>`
+            },
+            sanhe_triple: {
+                title: '24山三合盘(天地人)',
+                html: `
+<h2>三合罗盘</h2>
+<p class="note" style="margin-top:0">本罗盘采用以下<strong>三合净阴净阳</strong>分类作为统一标准。</p>
+
+<h3>一、三合盘核心</h3>
+<p>三合罗盘主要包含<strong>地盘正针、人盘中针、天盘缝针</strong>三套二十四山圈层。三合风水中，三针分别用于立向、消砂、纳水，是判断龙、山、向、水的重要工具。</p>
+
+<h3>【地盘｜正针】——立向、定坐山</h3>
+<p><strong>基准：</strong>地盘正针为基准盘，以北方为参考，二十四山每山占 15°。</p>
+<p><strong>主要用途：</strong></p>
+<ul>
+<li>立向、定坐山与朝向</li>
+<li>格龙、判断来龙方位</li>
+<li>查龙上八煞、曜煞等相关规则</li>
+<li>作为其他两针的角度基准</li>
+</ul>
+<p><strong>二十四山排列顺序：</strong><br>壬、子、癸｜丑、艮、寅｜甲、卯、乙｜辰、巽、巳｜丙、午、丁｜未、坤、申｜庚、酉、辛｜戌、乾、亥</p>
+<p>地盘正针主要用于确定房屋或墓穴的坐山与朝向，是三针的角度基准。</p>
+
+<h3>【人盘｜中针】——消砂</h3>
+<p><strong>偏移：</strong>相对地盘正针偏移 7.5°，即半个山位，方向与天盘相反。</p>
+<p><strong>主要用途：</strong></p>
+<ul>
+<li>消砂、拨砂</li>
+<li>判断周围山峰、丘陵、高地、建筑物等形势</li>
+<li>根据砂所在方位，结合坐山、五行生克及消砂法判断吉凶</li>
+</ul>
+<p><strong>砂的现代应用理解：</strong><br>传统砂主要指周围山峦、地形。现代阳宅风水中，也常将高楼、建筑物、桥梁、塔、电线杆等具有明显凸起或形势特征的物体纳入砂的类比。</p>
+<p>人盘中针主要用于观察周围的砂与形势。</p>
+
+<h3>【天盘｜缝针】——纳水</h3>
+<p><strong>偏移：</strong>相对地盘正针偏移 7.5°，即半个山位，方向与人盘相反。</p>
+<p><strong>主要用途：</strong></p>
+<ul>
+<li>纳水、辨认来水与去水方位</li>
+<li>判断水口、水流方向及相关水法</li>
+<li>配合三合水法、四大局、十二长生水法、八路黄泉等体系进行判断</li>
+</ul>
+<p><strong>水的现代应用理解：</strong><br>传统水主要指河流、溪流、水塘等水体。现代阳宅风水中，也常将道路、排水沟、低洼地形等根据其形态、流向和环境特征类比为水，但不能一概而论。</p>
+<p>天盘缝针主要用于纳水、辨认水的方位与流向。</p>
+
+<h3>二、天地人三针的角度关系</h3>
+<ul>
+<li>地盘正针：0°，作为基准</li>
+<li>人盘中针：相对地盘偏移 7.5°</li>
+<li>天盘缝针：相对地盘偏移 7.5°，方向与人盘相反</li>
+</ul>
+<p>每一山占 15°，偏移 7.5° 即半个山位，因此三针的山位中心线彼此错开。</p>
+
+<h3>三、三合罗盘二十四山净阴净阳</h3>
+<p><strong>阳山（十二山）</strong><br>乾、甲、坤、乙、壬、子、癸、申、辰、寅、午、戌</p>
+<p><strong>阴山（十二山）</strong><br>艮、丙、巽、辛、卯、庚、酉、丁、巳、丑、亥、未</p>
+<p>三盘角度偏移不会改变山名自身的阴阳属性。</p>
+
+<h3>四、三合与三元玄空的区别</h3>
+<p>三合风水与三元玄空属于不同的理气体系。两种体系的规则不混用，但均可应用于阴宅、阳宅。</p>
+<p><strong>三合体系：</strong></p>
+<ul>
+<li>侧重龙、砂、水、向的配合</li>
+<li>常涉及三合五行、四大局、十二长生、纳水及相关水法</li>
+<li>三合罗盘常使用地盘、人盘、天盘三针</li>
+</ul>
+<p><strong>三元玄空体系：</strong></p>
+<ul>
+<li>侧重元运、九星飞布、山星与向星及相关理气规则</li>
+<li>涉及三元龙、阴阳、挨星、飞星等</li>
+</ul>
+
+<h3>五、实操</h3>
+<ol style="padding-left:1.2rem;margin:0.35rem 0;font-size:0.78rem;line-height:1.55;color:rgba(255,255,255,0.82)">
+<li><strong>立向</strong><br>确定房屋或墓穴的坐向，使用地盘正针读取坐山与朝向。</li>
+<li><strong>消砂</strong><br>观察周围山峰、高地、建筑等形势，读取人盘中针对应方位，结合坐山、五行及消砂法判断。</li>
+<li><strong>纳水</strong><br>观察来水、去水、水口及相关环境，读取天盘缝针对应方位，结合四大局、长生水法、黄泉水法等具体体系分析。</li>
+</ol>`
+            }
+        };
+
+        /** 底部说明区额外入口（不对应单一圈层开关） */
+        const LAYER_HELP_LINKS = [
+            { introId: 'sanhe_triple', label: '24山三合盘(天地人)' }
+        ];
+
+        /** @type {Record<string, boolean>} */
+        let layerVisibility = Object.fromEntries(
+            LAYER_DEFS.map(d => [d.id, d.id !== 'jiugong_9'])
+        );
+
+        /* ========== SVG 工具 ========== */
+        function polarXY(r, degFromNorth) {
+            const rad = degFromNorth * Math.PI / 180;
+            return [CX + r * Math.sin(rad), CY - r * Math.cos(rad)];
+        }
+
+        function svgEl(tag, attrs) {
+            const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+            Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+            return el;
+        }
+
+        function arcPath(r, a1, a2) {
+            const [x1, y1] = polarXY(r, a1);
+            const [x2, y2] = polarXY(r, a2);
+            let span = a2 - a1;
+            if (span < 0) span += 360;
+            const large = span > 180 ? 1 : 0;
+            return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+        }
+
+        function strokeArc(parent, r, a1, a2, color, sw) {
+            parent.appendChild(svgEl('path', {
+                d: arcPath(r, a1, a2),
+                fill: 'none',
+                stroke: color,
+                'stroke-width': sw,
+                'stroke-linecap': 'round'
+            }));
+        }
+
+        function layerGroup(parent, id) {
+            const def = LAYER_DEFS.find(d => d.id === id);
+            const g = svgEl('g', {
+                id: `layer-${id}`,
+                'data-layer': id,
+                'data-z': def ? String(def.zIndex) : '0'
+            });
+            parent.appendChild(g);
+            return g;
+        }
+
+        function visibleLayersOrdered() {
+            return LAYER_DEFS
+                .filter(d => layerVisibility[d.id])
+                .sort((a, b) => a.zIndex - b.zIndex);
+        }
+
+        /* ========== 各层绘制（互不耦合，可单独开关） ========== */
+        function drawTaiji(parent, cx, cy, radius, opts = {}) {
+            const rotDeg = opts.rotateDeg != null ? opts.rotateDeg : 0;
+            const unit = radius / R.TIANCHI;
+            const h = radius / 2;
+            const strokeW = Math.max(1.5, 2 * unit);
+            const eyeR = (43 / 2) * unit;
+            const eyeStroke = Math.max(1, unit);
+            const transform = rotDeg
+                ? `translate(${cx}, ${cy}) rotate(${rotDeg})`
+                : `translate(${cx}, ${cy})`;
+            const g = svgEl('g', { transform });
+            g.appendChild(svgEl('circle', { r: radius, fill: '#ffffff', stroke: '#000000', 'stroke-width': strokeW }));
+
+            const sLine = `M 0 ${-radius} A ${h} ${h} 0 0 1 0 0 A ${h} ${h} 0 0 0 0 ${radius}`;
+            g.appendChild(svgEl('path', {
+                d: sLine, fill: 'none', stroke: '#000000', 'stroke-width': strokeW,
+                'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+            }));
+            g.appendChild(svgEl('path', {
+                fill: '#000000',
+                d: `${sLine} A ${radius} ${radius} 0 0 0 0 ${-radius} Z`
+            }));
+
+            g.appendChild(svgEl('circle', { cx: 0, cy: -h, r: eyeR, fill: '#000000' }));
+            g.appendChild(svgEl('circle', {
+                cx: 0, cy: h, r: eyeR, fill: '#ffffff', stroke: '#000000', 'stroke-width': eyeStroke
+            }));
+            parent.appendChild(g);
+        }
+
+        /** 天心十字（固定层）：红瞄准线 + 天池双针，盘面随动时不转 */
+        function drawNeedle(parent) {
+            const arm = Math.max(layout.plate, R.TIANCHI) * 1.02;
+            const sw = 2.2;
+            parent.appendChild(svgEl('line', {
+                x1: CX, y1: (CY - arm).toFixed(2),
+                x2: CX, y2: (CY + arm).toFixed(2),
+                stroke: NEEDLE_RED, 'stroke-width': sw, 'stroke-linecap': 'round'
+            }));
+            parent.appendChild(svgEl('line', {
+                x1: (CX - arm).toFixed(2), y1: CY,
+                x2: (CX + arm).toFixed(2), y2: CY,
+                stroke: NEEDLE_RED, 'stroke-width': sw, 'stroke-linecap': 'round'
+            }));
+
+            const needleTip = Math.round(R.TIANCHI * 0.48 * 2);
+            parent.appendChild(svgEl('polygon', {
+                points: `${CX},${CY - needleTip} ${CX - NEEDLE_HALF_W},${CY} ${CX + NEEDLE_HALF_W},${CY}`,
+                fill: NEEDLE_RED
+            }));
+            parent.appendChild(svgEl('polygon', {
+                points: `${CX},${CY + needleTip} ${CX - NEEDLE_HALF_W},${CY} ${CX + NEEDLE_HALF_W},${CY}`,
+                fill: NEEDLE_RED
+            }));
+        }
+
+        /** 扇区内爻线起止角：阳爻用 aL～aR，阴爻用 aL～gL 与 gR～aR */
+        function yaoArcAngles(sectorHalf, centerDeg) {
+            const halfUsable = sectorHalf * (1 - 2 * YAO_ANG_SIDE_MARGIN);
+            const yinGapHalf = halfUsable * YAO_YIN_GAP_RATIO;
+            return {
+                halfUsable,
+                yinGapHalf,
+                aL: centerDeg - halfUsable,
+                aR: centerDeg + halfUsable,
+                gL: centerDeg - yinGapHalf,
+                gR: centerDeg + yinGapHalf
+            };
+        }
+
+        function drawTrigramArcs(parent, item, ringIn) {
+            const { aL, aR, gL, gR } = yaoArcAngles(SECTOR_HALF, item.angle);
+            const color = WX_COLOR[item.wx];
+            const rBase = ringIn + R_GUA_INSET;
+
+            item.lines.forEach((isYang, i) => {
+                const radius = rBase + i * YAO_ARC_STEP;
+                if (isYang) strokeArc(parent, radius, aL, aR, color, 4.2);
+                else {
+                    strokeArc(parent, radius, aL, gL, color, 4.2);
+                    strokeArc(parent, radius, gR, aR, color, 4.2);
+                }
+            });
+        }
+
+        function drawArcText(parent, a, r, text, opts) {
+            const [x, y] = polarXY(r, a);
+            const t = svgEl('text', {
+                x: x.toFixed(2), y: y.toFixed(2),
+                'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                'font-size': opts.size, 'font-weight': opts.weight || 400,
+                fill: opts.fill, class: 'gua-label',
+                transform: `rotate(${a} ${x.toFixed(2)} ${y.toFixed(2)})`
+            });
+            t.textContent = text;
+            parent.appendChild(t);
+        }
+
+        function drawBaguaArcLabel(parent, item, ringIn) {
+            const color = WX_COLOR[item.wx];
+            const meta = GUA_META[item.name] || { image: '', liuqin: '' };
+            const rText = ringIn + R_GUA_INSET + 3 * YAO_ARC_STEP + TEXT_BELOW_YAO;
+
+            const auxSize = GUA_LABEL_AUX_SIZE;
+            const entries = [
+                { text: meta.image, size: auxSize, weight: 500 },
+                { text: NUM_HT[item.num], size: auxSize, weight: 400 },
+                { text: item.name, size: GUA_LABEL_NAME_SIZE, weight: 700 },
+                { text: item.wx, size: auxSize, weight: 400 },
+                { text: meta.liuqin, size: auxSize, weight: 500 }
+            ];
+            const aLeft = item.angle - SECTOR_HALF + LABEL_ARC_EDGE_INSET;
+            const aRight = item.angle + SECTOR_HALF - LABEL_ARC_EDGE_INSET;
+            const n = entries.length;
+            entries.forEach((e, i) => {
+                const a = n === 1 ? item.angle : aLeft + ((aRight - aLeft) * i) / (n - 1);
+                drawArcText(parent, a, rText, e.text, { size: e.size, weight: e.weight, fill: color });
+            });
+        }
+
+        function drawDir8Label(parent, item) {
+            const a = item.angle;
+            const [x, y] = polarXY(layout.dir8Mid, a);
+            const t = svgEl('text', {
+                x: x.toFixed(2), y: y.toFixed(2),
+                'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                'font-size': item.dir8.length > 1 ? 22 : 26,
+                'font-weight': 700, fill: '#1a1a1a', class: 'gua-label',
+                transform: `rotate(${a} ${x.toFixed(2)} ${y.toFixed(2)})`
+            });
+            t.textContent = item.dir8;
+            parent.appendChild(t);
+        }
+
+        /** 整圈环带（非实心圆盘，避免盖住内层圈层） */
+        function fullAnnulusPath(rIn, rOut) {
+            const ro = rOut.toFixed(2);
+            const ri = rIn.toFixed(2);
+            return [
+                `M ${(CX + rOut).toFixed(2)} ${CY}`,
+                `A ${ro} ${ro} 0 1 1 ${(CX - rOut).toFixed(2)} ${CY}`,
+                `A ${ro} ${ro} 0 1 1 ${(CX + rOut).toFixed(2)} ${CY}`,
+                `M ${(CX + rIn).toFixed(2)} ${CY}`,
+                `A ${ri} ${ri} 0 1 0 ${(CX - rIn).toFixed(2)} ${CY}`,
+                `A ${ri} ${ri} 0 1 0 ${(CX + rIn).toFixed(2)} ${CY}`,
+                'Z'
+            ].join(' ');
+        }
+
+        function annularSectorPath(rIn, rOut, angleDeg, halfWidth) {
+            const a1 = angleDeg - halfWidth;
+            const a2 = angleDeg + halfWidth;
+            const [x1i, y1i] = polarXY(rIn, a1);
+            const [x1o, y1o] = polarXY(rOut, a1);
+            const [x2o, y2o] = polarXY(rOut, a2);
+            const [x2i, y2i] = polarXY(rIn, a2);
+            return [
+                `M ${x1i.toFixed(2)} ${y1i.toFixed(2)}`,
+                `L ${x1o.toFixed(2)} ${y1o.toFixed(2)}`,
+                `A ${rOut} ${rOut} 0 0 1 ${x2o.toFixed(2)} ${y2o.toFixed(2)}`,
+                `L ${x2i.toFixed(2)} ${y2i.toFixed(2)}`,
+                `A ${rIn} ${rIn} 0 0 0 ${x1i.toFixed(2)} ${y1i.toFixed(2)} Z`
+            ].join(' ');
+        }
+
+        /** 与三元盘同格、仅铺扇区底色（无字） */
+        function drawSanyuan24SectorShell(parent, cell, rIn, rOut) {
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, 7.5),
+                fill: '#ebe6dc',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.6
+            }));
+        }
+
+        function drawSanyuan24Cell(parent, cell, rIn, rOut, midR) {
+            const half = 7.5;
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, half),
+                class: cell.yang ? 'shan24-yang' : 'shan24-yin',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.6
+            }));
+            const fill = WX_COLOR[shan24Wuxing(cell.name)];
+            const [x, y] = polarXY(midR, cell.angle);
+            const t = svgEl('text', {
+                x: x.toFixed(2), y: y.toFixed(2),
+                'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                'font-size': 20, 'font-weight': 700,
+                fill, class: 'gua-label',
+                transform: `rotate(${cell.angle} ${x.toFixed(2)} ${y.toFixed(2)})`
+            });
+            t.textContent = cell.name;
+            parent.appendChild(t);
+        }
+
+        /** 沿径向书写，每字各用其五行色（双字略缩小、沿弧排开） */
+        function drawShan24WuxingArcLabel(parent, midR, angleDeg, label, opts) {
+            const chars = [...label];
+            const [x, y] = polarXY(midR, angleDeg);
+            const fontSize = opts?.fontSize ?? (chars.length > 1 ? 16 : 20);
+            const spacing = opts?.spacing ?? fontSize * 0.92;
+            const g = svgEl('g', {
+                transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angleDeg})`,
+                class: 'gua-label'
+            });
+            chars.forEach((ch, i) => {
+                const ox = (i - (chars.length - 1) / 2) * spacing;
+                const t = svgEl('text', {
+                    x: ox.toFixed(2), y: '0',
+                    'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                    'font-size': fontSize, 'font-weight': 700,
+                    fill: WX_COLOR[shan24Wuxing(ch)]
+                });
+                t.textContent = ch;
+                g.appendChild(t);
+            });
+            parent.appendChild(g);
+        }
+
+        function drawBashaHuangquanCell(parent, cell, rIn, rOut, midR) {
+            const label = BASHA_HUANGQUAN_TEXT[cell.name];
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, 7.5),
+                class: 'shan24-yang',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.6
+            }));
+            if (label) {
+                drawShan24WuxingArcLabel(parent, midR, cell.angle, label);
+            }
+        }
+
+        function drawJieqi24Cell(parent, cell, rIn, rOut, midR) {
+            if (!cell.jieqi) return;
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, 7.5),
+                class: 'shan24-yang',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.6
+            }));
+            const fill = WX_COLOR[shan24Wuxing(cell.shan)];
+            const [x, y] = polarXY(midR, cell.angle);
+            const t = svgEl('text', {
+                x: x.toFixed(2), y: y.toFixed(2),
+                'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                'font-size': 17, 'font-weight': 700,
+                fill, class: 'gua-label',
+                transform: `rotate(${cell.angle} ${x.toFixed(2)} ${y.toFixed(2)})`
+            });
+            t.textContent = cell.jieqi;
+            parent.appendChild(t);
+        }
+
+        /**
+         * 六十四卦窄格：六爻弧卦象 + 卦名
+         * 角度、径向均按当前环带 rIn～rOut 比例计算，避免只开此圈时卦象越过 5.625° 分隔线
+         */
+        function gua64RingLayout(rIn, rOut) {
+            const band = rOut - rIn;
+            const ang = yaoArcAngles(GUA64_SECTOR_HALF, 0);
+            const halfUsable = ang.halfUsable;
+            const yinGapHalf = ang.yinGapHalf;
+            const yaoFracTop = 0.1;
+            const yaoFracBand = 0.5;
+            const yaoTop = rIn + band * yaoFracTop;
+            const yaoStep = (band * yaoFracBand) / 5.5;
+            const rText = rIn + band * 0.78;
+            const strokeW = Math.max(2.2, Math.min(3.8, band * 0.026));
+            return { band, halfUsable, yinGapHalf, yaoTop, yaoStep, rText, strokeW };
+        }
+
+        /** 像素宽 → 在该半径上的圆心角（度） */
+        function gua64DegPerPx(px, r) {
+            if (r < 1) return 0;
+            return (px / r) * (180 / Math.PI);
+        }
+
+        /**
+         * 在扇区可用弧度内取最大字号；字距随字号收紧，环带变窄时自动缩小
+         */
+        function gua64FitNameTypography(charCount, rText, halfUsable, band) {
+            const angBudget = halfUsable * 2 * 0.9;
+            const maxByBand = Math.min(band * 0.14, 16);
+            const minSize = Math.max(5.5, band * 0.048);
+            const charW = 0.95;
+            const gapRatio = 0.06;
+
+            if (charCount <= 0) return { fontSize: minSize, angleOffsets: [0] };
+            if (charCount === 1) {
+                let size = maxByBand;
+                while (size > minSize && gua64DegPerPx(size * charW, rText) > angBudget * 0.88) {
+                    size -= 0.25;
+                }
+                return { fontSize: size, angleOffsets: [0] };
+            }
+
+            for (let size = maxByBand; size >= minSize; size -= 0.2) {
+                const charAng = gua64DegPerPx(size * charW, rText);
+                const gapAng = gua64DegPerPx(size * gapRatio, rText);
+                const totalAng = charCount * charAng + (charCount - 1) * gapAng;
+                if (totalAng <= angBudget) {
+                    const offsets = [];
+                    let cursor = -totalAng / 2 + charAng / 2;
+                    for (let i = 0; i < charCount; i++) {
+                        offsets.push(cursor);
+                        if (i < charCount - 1) cursor += charAng + gapAng;
+                    }
+                    return { fontSize: size, angleOffsets: offsets };
+                }
+            }
+
+            const size = minSize;
+            const charAng = gua64DegPerPx(size * charW, rText);
+            const gapAng = gua64DegPerPx(size * gapRatio, rText);
+            const totalAng = Math.min(
+                angBudget,
+                charCount * charAng + (charCount - 1) * gapAng
+            );
+            const step = charCount > 1 ? totalAng / (charCount - 1) : 0;
+            const offsets = Array.from({ length: charCount }, (_, i) =>
+                -totalAng / 2 + step * i
+            );
+            return { fontSize: size, angleOffsets: offsets };
+        }
+
+        function drawHexagram64YaoArcs(parent, cell, rIn, rOut) {
+            const binary = cell.binary;
+            const angle = cell.angle;
+            const lines = binary.split('').map(ch => ch === '1');
+            const L = gua64RingLayout(rIn, rOut);
+            const { aL, aR, gL, gR } = yaoArcAngles(GUA64_SECTOR_HALF, angle);
+
+            const rYaoMax = rOut - Math.max(3, (rOut - rIn) * 0.06);
+            lines.forEach((isYang, i) => {
+                const radius = L.yaoTop + i * L.yaoStep;
+                if (radius > rYaoMax) return;
+                const color = gua64YaoStrokeColor(binary, i);
+                if (isYang) {
+                    strokeArc(parent, radius, aL, aR, color, L.strokeW);
+                } else {
+                    strokeArc(parent, radius, aL, gL, color, L.strokeW);
+                    strokeArc(parent, radius, gR, aR, color, L.strokeW);
+                }
+            });
+        }
+
+        function drawGua64NameArcLabel(parent, angle, rText, name, layout64) {
+            const fill = '#1a1a1a';
+            const chars = [...name];
+            const typo = gua64FitNameTypography(
+                chars.length,
+                rText,
+                layout64.halfUsable,
+                layout64.band
+            );
+            chars.forEach((ch, i) => {
+                const a = angle + typo.angleOffsets[i];
+                drawArcText(parent, a, rText, ch, {
+                    size: typo.fontSize,
+                    weight: 700,
+                    fill
+                });
+            });
+        }
+
+        function drawXuankong64Cell(parent, cell, rIn, rOut) {
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, GUA64_SECTOR_HALF),
+                fill: '#f8f7f4',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.35
+            }));
+            const L = gua64RingLayout(rIn, rOut);
+            const sector = svgEl('g', { 'data-gua64': cell.name });
+            drawHexagram64YaoArcs(sector, cell, rIn, rOut);
+            drawGua64NameArcLabel(sector, cell.angle, L.rText, cell.name, L);
+            parent.appendChild(sector);
+        }
+
+        function drawXuankong64Frame(g, ringId) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            const major = new Set([0, 90, 180, 270]);
+            drawRadialRingLines(
+                g, ring.in, ring.out,
+                i => normDeg(i * GUA64_SECTOR_DEG),
+                'shan24-line',
+                major
+            );
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ring.out, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.2
+            }));
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ring.in, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.2
+            }));
+        }
+
+        /**
+         * 最外圈 360° 刻度：正北 0°、正南 180°
+         * 每 1° 短线；每 5° 长线；5° 段内 4 条短线填充分度
+         * 每 10° 标数字
+         */
+        function drawDegreeScaleTick(g, deg, rIn, rOut, tickLen, sw) {
+            const [x1, y1] = polarXY(rOut - tickLen, deg);
+            const [x2, y2] = polarXY(rOut, deg);
+            g.appendChild(svgEl('line', {
+                x1: x1.toFixed(2), y1: y1.toFixed(2),
+                x2: x2.toFixed(2), y2: y2.toFixed(2),
+                stroke: '#2a2a2a',
+                'stroke-width': sw,
+                'stroke-linecap': 'round'
+            }));
+        }
+
+        function drawMansion28Cell(parent, cell, rIn, rOut, midR) {
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, MANSION28_HALF),
+                fill: '#f6f5f2',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.35
+            }));
+            const band = rOut - rIn;
+            const fs = Math.max(8, Math.min(11, band * 0.24));
+            const fill = MANSION28_WX_COLOR[cell.palace] || '#2a2a2a';
+            const [x, y] = polarXY(midR, cell.angle);
+            const t = svgEl('text', {
+                x: x.toFixed(2), y: y.toFixed(2),
+                'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                'font-size': fs, 'font-weight': 700,
+                fill, class: 'gua-label',
+                transform: `rotate(${cell.angle} ${x.toFixed(2)} ${y.toFixed(2)})`
+            });
+            t.textContent = cell.name;
+            parent.appendChild(t);
+        }
+
+        function drawXingsu28Frame(g, ringId) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            const major = new Set([0, 90, 180, 270]);
+            for (let i = 0; i < 28; i++) {
+                const deg = normDeg(i * MANSION28_DEG);
+                const majorLine = major.has(deg);
+                const [x1, y1] = polarXY(ring.in, deg);
+                const [x2, y2] = polarXY(ring.out, deg);
+                g.appendChild(svgEl('line', {
+                    x1: x1.toFixed(1), y1: y1.toFixed(1),
+                    x2: x2.toFixed(1), y2: y2.toFixed(1),
+                    class: majorLine ? 'shan24-line-major' : 'shan24-line'
+                }));
+            }
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ring.out, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.2
+            }));
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ring.in, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.2
+            }));
+        }
+
+        function drawDegreeScale360(g) {
+            const ring = layout.rings.degree_scale;
+            if (!ring) return;
+            const { in: rIn, out: rOut, mid: rMid } = ring;
+            const band = rOut - rIn;
+            const tickScale = 0.8;
+            const lenShort = band * 0.32 * tickScale;
+            const lenFive = band * 0.55 * tickScale;
+            const lenTen = band * 0.62 * tickScale;
+            const swShort = 0.45;
+            const swFive = 0.85;
+            const swTen = 1.1;
+            const labelR = rIn + band * 0.16;
+            const labelSize = Math.max(9, Math.min(12, band * 0.28));
+
+            g.appendChild(svgEl('path', {
+                d: fullAnnulusPath(rIn, rOut),
+                fill: '#f3f2ef',
+                'fill-rule': 'evenodd',
+                stroke: 'none'
+            }));
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: rOut, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.4
+            }));
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: rIn, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.2
+            }));
+
+            for (let d = 0; d < 360; d++) {
+                const deg = normDeg(d);
+                if (d % 10 === 0) {
+                    drawDegreeScaleTick(g, deg, rIn, rOut, lenTen, swTen);
+                } else if (d % 5 === 0) {
+                    drawDegreeScaleTick(g, deg, rIn, rOut, lenFive, swFive);
+                } else {
+                    drawDegreeScaleTick(g, deg, rIn, rOut, lenShort, swShort);
+                }
+            }
+
+            for (let d = 0; d < 360; d += 10) {
+                const deg = normDeg(d);
+                const [x, y] = polarXY(labelR, deg);
+                const t = svgEl('text', {
+                    x: x.toFixed(2), y: y.toFixed(2),
+                    'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                    'font-size': labelSize, 'font-weight': 800,
+                    fill: '#1a1a1a', class: 'gua-label',
+                    transform: `rotate(${deg} ${x.toFixed(2)} ${y.toFixed(2)})`
+                });
+                t.textContent = d === 0 ? '0/360' : String(d);
+                g.appendChild(t);
+            }
+        }
+
+        function openLayerIntro(layerId) {
+            const intro = LAYER_INTRO[layerId];
+            if (!intro) return;
+            const backdrop = document.createElement('div');
+            backdrop.className = 'luopan-modal-backdrop';
+            const panel = document.createElement('div');
+            panel.className = 'luopan-modal-panel';
+            panel.innerHTML = intro.html;
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'luopan-modal-close';
+            closeBtn.textContent = '关闭';
+            panel.appendChild(closeBtn);
+            backdrop.appendChild(panel);
+            const remove = () => backdrop.remove();
+            closeBtn.addEventListener('click', remove);
+            backdrop.addEventListener('click', e => { if (e.target === backdrop) remove(); });
+            document.body.appendChild(backdrop);
+        }
+
+        /** 地盘正针每山 5° × 3；八方界线加粗（与 24 山地盘三合相同基准） */
+        function drawFenjin120Frame(g, ringId) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            const major24 = new Set(Array.from({ length: 24 }, (_, i) => normDeg(i * 15)));
+            const major8 = new Set(HOUTIAN.map(item => normDeg(item.angle + 22.5)));
+            major8.forEach(d => major24.add(d));
+            drawRadialRingLines(
+                g, ring.in, ring.out,
+                i => normDeg(i * 3),
+                'shan24-line',
+                major24
+            );
+        }
+
+        function drawFenjin120Cell(parent, cell, rIn, rOut, midR) {
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, 1.5),
+                class: 'shan24-yang',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.4
+            }));
+            if (!cell.showText) return;
+            drawGanzhiVerticalArcLabel(parent, midR, cell.angle, cell.ganzhi, 10);
+        }
+
+        function drawChuanshan72Frame(g, ringId) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            const major24 = new Set(Array.from({ length: 24 }, (_, i) => normDeg(i * 15)));
+            const major8 = new Set(HOUTIAN.map(item => normDeg(item.angle + 22.5)));
+            major8.forEach(d => major24.add(d));
+            drawRadialRingLines(
+                g, ring.in, ring.out,
+                i => normDeg(i * 5),
+                'shan24-line',
+                major24
+            );
+        }
+
+        /** 干支二字沿径向竖排（用于穿龙窄格） */
+        function drawGanzhiVerticalArcLabel(parent, midR, angleDeg, ganzhi, fontSize = 17) {
+            const chars = [...ganzhi];
+            const [x, y] = polarXY(midR, angleDeg);
+            const step = fontSize * 1.02;
+            const g = svgEl('g', {
+                transform: `translate(${x.toFixed(2)} ${y.toFixed(2)}) rotate(${angleDeg})`,
+                class: 'gua-label'
+            });
+            chars.forEach((ch, i) => {
+                const oy = (i - (chars.length - 1) / 2) * step;
+                const t = svgEl('text', {
+                    x: '0', y: oy.toFixed(2),
+                    'text-anchor': 'middle', 'dominant-baseline': 'middle',
+                    'font-size': fontSize, 'font-weight': 700,
+                    fill: WX_COLOR[shan24Wuxing(ch)]
+                });
+                t.textContent = ch;
+                g.appendChild(t);
+            });
+            parent.appendChild(g);
+        }
+
+        function drawChuanshan72Cell(parent, cell, rIn, rOut, midR) {
+            const guijia = cell.ganzhi && CHUANSHAN72_GUIJIA.has(cell.ganzhi);
+            parent.appendChild(svgEl('path', {
+                d: annularSectorPath(rIn, rOut, cell.angle, 2.5),
+                class: guijia ? 'shan24-yin' : 'shan24-yang',
+                stroke: '#2a2a2a',
+                'stroke-width': 0.45
+            }));
+            if (!cell.ganzhi) return;
+            drawGanzhiVerticalArcLabel(parent, midR, cell.angle, cell.ganzhi, 17);
+        }
+
+        /** 与 24山三元盘相同：八方每格三等分，界于 i×15°+7.5°，八方分界加粗 */
+        function drawSanhe24OctantFrame(g, ringId) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            const major8 = new Set(HOUTIAN.map(item => normDeg(item.angle + 22.5)));
+            drawRadialRingLines(
+                g, ring.in, ring.out,
+                i => normDeg(i * 15 + 7.5),
+                'shan24-line',
+                major8
+            );
+        }
+
+        /** 正针 24 等分整体偏移 offsetDeg（人 −7.5°、天 +7.5°） */
+        function drawSanhe24ShiftedGridFrame(g, ringId, offsetDeg) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            const majorZero = new Set(
+                Array.from({ length: 8 }, (_, i) => normDeg(i * 45 + offsetDeg))
+            );
+            drawRadialRingLines(
+                g, ring.in, ring.out,
+                i => normDeg(i * SHAN24_ZERO_STEP + offsetDeg),
+                'shan24-line',
+                majorZero
+            );
+        }
+
+        function drawSanhe24RingCells(g, ringId, cells, frameDraw) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            frameDraw(g, ringId);
+            cells.forEach(cell => {
+                drawSanyuan24Cell(g, cell, ring.in, ring.out, ring.mid);
+            });
+        }
+
+        function drawRadialRingLines(g, ringIn, ringOut, getDeg, lineClass, majorDegSet) {
+            for (let i = 0; i < 24; i++) {
+                const deg = getDeg(i);
+                const major = majorDegSet ? majorDegSet.has(normDeg(deg)) : false;
+                const [x1, y1] = polarXY(ringIn, deg);
+                const [x2, y2] = polarXY(ringOut, deg);
+                g.appendChild(svgEl('line', {
+                    x1: x1.toFixed(1), y1: y1.toFixed(1),
+                    x2: x2.toFixed(1), y2: y2.toFixed(1),
+                    class: major ? 'shan24-line-major' : lineClass
+                }));
+            }
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ringOut, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 2
+            }));
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ringIn, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 2
+            }));
+        }
+
+        function drawBaguaRingLayer(g, items, ringId) {
+            const ring = layout.rings[ringId];
+            if (!ring) return;
+            const ringIn = ring.in;
+            const ringOut = ring.out;
+            items.forEach((_, i) => {
+                const deg = items[i].angle + 22.5;
+                const [x1, y1] = polarXY(ringIn, deg);
+                const [x2, y2] = polarXY(ringOut, deg);
+                g.appendChild(svgEl('line', {
+                    x1: x1.toFixed(1), y1: y1.toFixed(1),
+                    x2: x2.toFixed(1), y2: y2.toFixed(1),
+                    class: 'gua-sector-line'
+                }));
+            });
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ringOut, fill: 'none', stroke: '#6b5a3e', 'stroke-width': 2
+            }));
+            g.appendChild(svgEl('circle', {
+                cx: CX, cy: CY, r: ringIn, fill: 'none', stroke: '#6b5a3e', 'stroke-width': 2
+            }));
+
+            items.forEach(item => {
+                const sector = svgEl('g', { 'data-gua': item.name });
+                drawTrigramArcs(sector, item, ringIn);
+                drawBaguaArcLabel(sector, item, ringIn);
+                g.appendChild(sector);
+            });
+        }
+
+        const LAYER_RENDER = {
+            tianchi(g) {
+                if (layerVisibility.jiugong_9) {
+                    const half = jiugongInnerHalfRadius();
+                    drawTaiji(g, CX, CY, half, { rotateDeg: -90 });
+                    return;
+                }
+                drawTaiji(g, CX, CY, R.TIANCHI);
+            },
+            jiugong_9(g) {
+                drawJiugong9Layer(g);
+            },
+            bagua(g) {
+                drawBaguaRingLayer(g, HOUTIAN, 'bagua');
+            },
+            xiantian(g) {
+                drawBaguaRingLayer(g, XIANTIAN, 'xiantian');
+            },
+            dir8(g) {
+                const { baguaIn, dir8In, dir8Out } = layout;
+                const lineOuter = dir8Out;
+                const lineInner = layerVisibility.bagua ? baguaIn : dir8In;
+
+                HOUTIAN.forEach((_, i) => {
+                    const deg = HOUTIAN[i].angle + 22.5;
+                    const [x1, y1] = polarXY(lineInner, deg);
+                    const [x2, y2] = polarXY(lineOuter, deg);
+                    g.appendChild(svgEl('line', {
+                        x1: x1.toFixed(1), y1: y1.toFixed(1),
+                        x2: x2.toFixed(1), y2: y2.toFixed(1),
+                        class: layerVisibility.bagua ? 'gua-sector-line' : 'dir8-line'
+                    }));
+                    if (layerVisibility.bagua) {
+                        const [x3, y3] = polarXY(dir8In, deg);
+                        const [x4, y4] = polarXY(dir8Out, deg);
+                        g.appendChild(svgEl('line', {
+                            x1: x3.toFixed(1), y1: y3.toFixed(1),
+                            x2: x4.toFixed(1), y2: y4.toFixed(1),
+                            class: 'dir8-line'
+                        }));
+                    }
+                });
+
+                g.appendChild(svgEl('circle', {
+                    cx: CX, cy: CY, r: dir8Out, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 2
+                }));
+                g.appendChild(svgEl('circle', {
+                    cx: CX, cy: CY, r: dir8In, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 2
+                }));
+
+                HOUTIAN.forEach(item => drawDir8Label(g, item));
+            },
+            hetuluoshu(g) {
+                const ring = layout.rings.hetuluoshu;
+                if (!ring) return;
+                const { in: ringIn, out: ringOut } = ring;
+
+                HOUTIAN.forEach((_, i) => {
+                    const deg = HOUTIAN[i].angle + 22.5;
+                    const [x1, y1] = polarXY(ringIn, deg);
+                    const [x2, y2] = polarXY(ringOut, deg);
+                    g.appendChild(svgEl('line', {
+                        x1: x1.toFixed(1), y1: y1.toFixed(1),
+                        x2: x2.toFixed(1), y2: y2.toFixed(1),
+                        class: 'dir8-line'
+                    }));
+                });
+
+                g.appendChild(svgEl('circle', {
+                    cx: CX, cy: CY, r: ringOut, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 2
+                }));
+                g.appendChild(svgEl('circle', {
+                    cx: CX, cy: CY, r: ringIn, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 2
+                }));
+            },
+            sanyuan24(g) {
+                const { sanyuan24In, sanyuan24Out, sanyuan24Mid } = layout;
+                if (sanyuan24In == null || sanyuan24Out == null) return;
+
+                const major8 = new Set(HOUTIAN.map(item => normDeg(item.angle + 22.5)));
+                drawRadialRingLines(
+                    g, sanyuan24In, sanyuan24Out,
+                    i => normDeg(i * 15 + 7.5),
+                    'shan24-line',
+                    major8
+                );
+
+                SANYUAN24_CELLS.forEach(cell => {
+                    drawSanyuan24Cell(g, cell, sanyuan24In, sanyuan24Out, sanyuan24Mid);
+                });
+            },
+            basha_huangquan(g) {
+                const { basha_huangquanIn, basha_huangquanOut, basha_huangquanMid } = layout;
+                if (basha_huangquanIn == null || basha_huangquanOut == null) return;
+                drawSanhe24OctantFrame(g, 'basha_huangquan');
+                SANYUAN24_CELLS.forEach(cell => {
+                    drawBashaHuangquanCell(g, cell, basha_huangquanIn, basha_huangquanOut, basha_huangquanMid);
+                });
+            },
+            dipan_sanhe(g) {
+                drawSanhe24RingCells(g, 'dipan_sanhe', SANHE_DIPAN_CELLS, drawSanhe24OctantFrame);
+            },
+            renpan_sanhe(g) {
+                drawSanhe24RingCells(
+                    g, 'renpan_sanhe', SANHE_RENPAN_CELLS,
+                    (gp, id) => drawSanhe24ShiftedGridFrame(gp, id, -7.5)
+                );
+            },
+            tianpan_sanhe(g) {
+                drawSanhe24RingCells(
+                    g, 'tianpan_sanhe', SANHE_TIANPAN_CELLS,
+                    (gp, id) => drawSanhe24ShiftedGridFrame(gp, id, 7.5)
+                );
+            },
+            jieqi24(g) {
+                const ring = layout.rings.jieqi24;
+                if (!ring) return;
+                /** 天盘缝针：0° 起 24 等分，整体 +7.5°（与 tianpan_sanhe 同格） */
+                drawSanhe24ShiftedGridFrame(g, 'jieqi24', 7.5);
+                JIEQI24_CELLS.forEach(cell => {
+                    drawJieqi24Cell(g, cell, ring.in, ring.out, ring.mid);
+                });
+            },
+            chuanshan_72(g) {
+                const ring = layout.rings.chuanshan_72;
+                if (!ring) return;
+                drawChuanshan72Frame(g, 'chuanshan_72');
+                CHUANSHAN72_CELLS.forEach(cell => {
+                    drawChuanshan72Cell(g, cell, ring.in, ring.out, ring.mid);
+                });
+            },
+            fenjin_120(g) {
+                const ring = layout.rings.fenjin_120;
+                if (!ring) return;
+                drawFenjin120Frame(g, 'fenjin_120');
+                FENJIN120_CELLS.forEach(cell => {
+                    drawFenjin120Cell(g, cell, ring.in, ring.out, ring.mid);
+                });
+            },
+            xuankong_64(g) {
+                const ring = layout.rings.xuankong_64;
+                if (!ring) return;
+                drawXuankong64Frame(g, 'xuankong_64');
+                XUANKONG64_CELLS.forEach(cell => {
+                    drawXuankong64Cell(g, cell, ring.in, ring.out);
+                });
+            },
+            /** 占位圈：仅内外圆与底色，内容与数据待补（同河图洛书） */
+            xingsu_28(g) {
+                const ring = layout.rings.xingsu_28;
+                if (!ring) return;
+                const { in: ringIn, out: ringOut } = ring;
+                g.appendChild(svgEl('path', {
+                    d: fullAnnulusPath(ringIn, ringOut),
+                    fill: '#f6f5f2',
+                    'fill-rule': 'evenodd',
+                    stroke: 'none'
+                }));
+                g.appendChild(svgEl('circle', {
+                    cx: CX, cy: CY, r: ringOut, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.2
+                }));
+                g.appendChild(svgEl('circle', {
+                    cx: CX, cy: CY, r: ringIn, fill: 'none', stroke: '#1a1a1a', 'stroke-width': 1.2
+                }));
+            },
+            degree_scale(g) {
+                drawDegreeScale360(g);
+            }
+        };
+
+        /** 底盘填色：按当前可见的最外圈自动收口，避免关层后留白或穿帮 */
+        function drawPlate(parent) {
+            const plateR = plateRadiusForFrame();
+            if (layerVisibility.jiugong_9) {
+                const half = plateR;
+                parent.appendChild(svgEl('rect', {
+                    x: (CX - half).toFixed(2),
+                    y: (CY - half).toFixed(2),
+                    width: (2 * half).toFixed(2),
+                    height: (2 * half).toFixed(2),
+                    fill: '#faf9f4'
+                }));
+            } else {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: plateR, fill: '#faf9f4' }));
+            }
+
+            if (layout.degree_scaleIn != null && layout.degree_scaleOut != null) {
+                parent.appendChild(svgEl('path', {
+                    d: fullAnnulusPath(layout.degree_scaleIn, layout.degree_scaleOut),
+                    fill: '#eae9e6',
+                    'fill-rule': 'evenodd',
+                    stroke: 'none'
+                }));
+            }
+
+            if (layout.xingsu_28In != null && layout.xingsu_28Out != null) {
+                parent.appendChild(svgEl('path', {
+                    d: fullAnnulusPath(layout.xingsu_28In, layout.xingsu_28Out),
+                    fill: '#ebeae7',
+                    'fill-rule': 'evenodd',
+                    stroke: 'none'
+                }));
+            }
+
+            if (layout.xuankong_64Out != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.xuankong_64Out, fill: '#ecebe8' }));
+            } else if (layout.jieqi24Out != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.jieqi24Out, fill: '#eeedea' }));
+            } else if (layout.tianpan_sanheOut != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.tianpan_sanheOut, fill: '#f0efea' }));
+            } else if (layout.renpan_sanheOut != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.renpan_sanheOut, fill: '#f1f0eb' }));
+            } else if (layout.dipan_sanheOut != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.dipan_sanheOut, fill: '#f2f1ec' }));
+            } else if (layout.fenjin_120Out != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.fenjin_120Out, fill: '#ebebea' }));
+            } else if (layout.chuanshan_72Out != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.chuanshan_72Out, fill: '#ededec' }));
+            } else if (layout.basha_huangquanOut != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.basha_huangquanOut, fill: '#eae5db' }));
+            } else if (layout.sanyuan24Out != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.sanyuan24Out, fill: '#e8e8e8' }));
+            }
+
+            if (layout.xiantianOut != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.xiantianOut, fill: '#141414' }));
+            }
+
+            if (layout.hetuluoshuOut != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.hetuluoshuOut, fill: '#f4f2ec' }));
+            }
+
+            if (layout.dir8Out != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.dir8Out, fill: '#ffffff' }));
+            }
+
+            if (layout.baguaOut != null) {
+                parent.appendChild(svgEl('circle', { cx: CX, cy: CY, r: layout.baguaOut, fill: '#141414' }));
+            }
+        }
+
+        function syncLayerButtons() {
+            document.querySelectorAll('[data-layer-toggle]').forEach(btn => {
+                const id = btn.getAttribute('data-layer-toggle');
+                const on = layerVisibility[id];
+                btn.classList.toggle('is-on', on);
+                btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            });
+        }
+
+        function setAllRingLayers(visible) {
+            LAYER_DEFS.filter(d => !d.alwaysOn && d.id !== 'jiugong_9').forEach(d => {
+                layerVisibility[d.id] = !!visible;
+            });
+            layerVisibility.jiugong_9 = false;
+            renderLuopan();
+        }
+
+        function applyLayerPreset(allowedIds) {
+            LAYER_DEFS.forEach(d => {
+                if (d.alwaysOn) return;
+                if (d.id === 'jiugong_9') {
+                    layerVisibility[d.id] = false;
+                    return;
+                }
+                layerVisibility[d.id] = allowedIds.has(d.id);
+            });
+            renderLuopan();
+        }
+
+        function applyBeginnerLuopanLayers() {
+            applyLayerPreset(BEGINNER_LUOPAN_LAYER_IDS);
+        }
+
+        function applySanheLuopanLayers() {
+            applyLayerPreset(SANHE_LUOPAN_LAYER_IDS);
+        }
+
+        function applyJiugongViewLayers() {
+            applyLayerPreset(JIUGONG_ONLY_LAYER_IDS);
+            layerVisibility.jiugong_9 = true;
+            renderLuopan();
+        }
+
+        function layerOrdinalLabel(def) {
+            const ordered = [...LAYER_DEFS].sort((a, b) => a.zIndex - b.zIndex);
+            const i = ordered.findIndex(d => d.id === def.id);
+            return `${i + 1}. ${def.label}`;
+        }
+
+        function initLayerToolbar() {
+            const mainRow = document.getElementById('layer-toolbar-main');
+            const layerRow = document.getElementById('layer-toolbar-layers');
+
+            [
+                { label: '隐藏所有圈层', action: () => Luopan.hideAllLayers() },
+                { label: '显示所有圈层', action: () => Luopan.showAllLayers() },
+                { label: '入门罗盘', action: () => Luopan.showBeginnerLuopan() },
+                { label: '三合盘', action: () => Luopan.showSanheLuopan() },
+                { label: '后天九宫八卦', action: () => Luopan.showJiugongView() }
+            ].forEach(({ label, action }) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'layer-btn layer-btn-bulk';
+                btn.textContent = label;
+                btn.addEventListener('click', action);
+                mainRow.appendChild(btn);
+            });
+
+            const toggleLayers = LAYER_DEFS.filter(d => !d.alwaysOn);
+            const LAYER_TOGGLE_ROW_SIZES = [4, 4, 4, 4];
+            let ti = 0;
+            LAYER_TOGGLE_ROW_SIZES.forEach((rowSize) => {
+                const row = document.createElement('div');
+                row.className = `layer-visibility-row cols-${rowSize}`;
+                for (let j = 0; j < rowSize && ti < toggleLayers.length; j++, ti++) {
+                    const def = toggleLayers[ti];
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'layer-visibility-chip is-on';
+                    btn.setAttribute('data-layer-toggle', def.id);
+                    btn.setAttribute('aria-pressed', 'true');
+                    btn.textContent = def.label;
+                    btn.addEventListener('click', () => {
+                        Luopan.setLayer(def.id, !layerVisibility[def.id]);
+                    });
+                    row.appendChild(btn);
+                }
+                if (row.childElementCount > 0) {
+                    layerRow.appendChild(row);
+                }
+            });
+
+            const helpGrid = document.getElementById('layer-toolbar-help');
+            const helpItems = [];
+            LAYER_DEFS.filter(d => LAYER_INTRO[d.id]).forEach(def => {
+                helpItems.push({ introId: def.id, label: def.label });
+            });
+            LAYER_HELP_LINKS.forEach(item => {
+                helpItems.push({ introId: item.introId, label: item.label });
+            });
+
+            const HELP_LINK_ROW_SIZES = [4, 3];
+            let hi = 0;
+            HELP_LINK_ROW_SIZES.forEach((rowSize) => {
+                const row = document.createElement('div');
+                row.className = 'layer-help-links-row';
+                for (let j = 0; j < rowSize && hi < helpItems.length; j++, hi++) {
+                    const item = helpItems[hi];
+                    const link = document.createElement('button');
+                    link.type = 'button';
+                    link.className = 'layer-help-link';
+                    link.textContent = item.label;
+                    link.addEventListener('click', () => openLayerIntro(item.introId));
+                    row.appendChild(link);
+                }
+                if (row.childElementCount > 0) {
+                    helpGrid.appendChild(row);
+                }
+            });
+        }
+
+        function renderLuopan() {
+            jiugongFullPlateRadius = null;
+            layout = computeLayout();
+            const plate = document.getElementById('luopan-plate');
+            const layers = document.getElementById('luopan-layers');
+            const needle = document.getElementById('luopan-needle');
+            plate.replaceChildren();
+            layers.replaceChildren();
+            needle.replaceChildren();
+
+            drawPlate(plate);
+
+            visibleLayersOrdered().forEach(def => {
+                const g = layerGroup(layers, def.id);
+                LAYER_RENDER[def.id](g);
+            });
+
+            if (layerVisibility.tianchi && !layerVisibility.jiugong_9) {
+                drawNeedle(needle);
+            }
+
+            if (window.CompassOrientation) {
+                window.CompassOrientation.syncDialAfterRender();
+            }
+            syncJiugongLabelsUpright();
+
+            syncLayerButtons();
+            updateSvgViewBox();
+            if (window.CompassPanZoom) {
+                window.CompassPanZoom.fitToView();
+            }
+        }
+
+        function updateSvgViewBox() {
+            const pad = 24;
+            const r = plateRadiusForFrame();
+            const size = 2 * (r + pad);
+            const x = CX - r - pad;
+            const y = CY - r - pad;
+            baseViewBox = { x, y, w: size, h: size, cx: CX, cy: CY };
+            if (window.CompassPanZoom) {
+                window.CompassPanZoom.syncBaseViewBox();
+            } else {
+                document.getElementById('luopan').setAttribute('viewBox', `${x} ${y} ${size} ${size}`);
+            }
+        }
+
+        /**
+         * 对外接口（将来选项面板 / 主程序 iframe 调用）
+         * Luopan.setLayer('bagua', false)
+         * Luopan.setLayers({ dir8: true, bagua: false })
+         */
+        const Luopan = {
+            layers: () => LAYER_DEFS.map(d => ({ id: d.id, label: d.label, alwaysOn: d.alwaysOn, visible: layerVisibility[d.id] })),
+            isVisible(id) { return !!layerVisibility[id]; },
+            setLayer(id, visible) {
+                const def = LAYER_DEFS.find(d => d.id === id);
+                if (!def) return;
+                if (def.alwaysOn && !visible) return;
+                layerVisibility[id] = !!visible;
+                renderLuopan();
+            },
+            setLayers(map) {
+                Object.entries(map).forEach(([id, visible]) => {
+                    const def = LAYER_DEFS.find(d => d.id === id);
+                    if (!def) return;
+                    if (def.alwaysOn && !visible) return;
+                    layerVisibility[id] = !!visible;
+                });
+                renderLuopan();
+            },
+            hideAllLayers() { setAllRingLayers(false); },
+            showAllLayers() { setAllRingLayers(true); },
+            showBeginnerLuopan() { applyBeginnerLuopanLayers(); },
+            showSanheLuopan() { applySanheLuopanLayers(); },
+            showJiugongView() { applyJiugongViewLayers(); },
+            render: renderLuopan,
+            radii: () => ({ ...R, ...layout })
+        };
+        window.Luopan = Luopan;
+
+        const COMPASS_CAL_STORAGE_KEY = 'luopan_compass_calibration_deg';
+
+        function normHeadingDeg(d) {
+            return ((d % 360) + 360) % 360;
+        }
+
+        function readHeadingFromOrientationEvent(e) {
+            if (e.webkitCompassHeading != null && Number.isFinite(e.webkitCompassHeading)) {
+                return normHeadingDeg(e.webkitCompassHeading);
+            }
+            if (e.absolute === true && e.alpha != null && Number.isFinite(e.alpha)) {
+                return normHeadingDeg(360 - e.alpha);
+            }
+            return null;
+        }
+
+        const COMPASS_LOCK_SVG_OPEN =
+            '<svg class="compass-lock-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+            '<path fill="currentColor" d="M17 10h-1V8a4 4 0 1 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-7-2a2 2 0 1 1 4 0v2h-4V8z"/>' +
+            '<path fill="currentColor" d="M9 8V6a3 3 0 0 1 5.12-2.12l1.06 1.06A3 3 0 0 1 17 8v2h-2V8a1 1 0 0 0-1.72-.71L12.2 8.57A1 1 0 0 0 11 8z" opacity=".55"/>' +
+            '</svg>';
+        const COMPASS_LOCK_SVG_CLOSED =
+            '<svg class="compass-lock-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' +
+            '<path fill="currentColor" d="M17 10h-1V8a4 4 0 1 0-8 0v2H7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2zm-3 7a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/>' +
+            '</svg>';
+
+        function setCompassLockButtonVisual(btn, locked) {
+            btn.innerHTML = locked ? COMPASS_LOCK_SVG_CLOSED : COMPASS_LOCK_SVG_OPEN;
+            btn.classList.toggle('is-locked', locked);
+        }
+
+        function initCompassOrientation() {
+            const dial = document.getElementById('luopan-dial');
+            const toolbar = document.getElementById('compass-orient-toolbar');
+            if (!dial || !toolbar) return null;
+
+            let active = false;
+            let heading = 0;
+            let manualHeading = 0;
+            let locked = false;
+            let lockedHeading = 0;
+            let simulateActive = false;
+            let simSliderDragging = false;
+            let simSlider = null;
+            let calibration = 0;
+            try {
+                const saved = localStorage.getItem(COMPASS_CAL_STORAGE_KEY);
+                if (saved != null && saved !== '') calibration = Number(saved) || 0;
+            } catch (_) { /* 私隐模式 */ }
+
+            const btnLock = document.createElement('button');
+            btnLock.type = 'button';
+            btnLock.className = 'compass-lock-btn';
+            setCompassLockButtonVisual(btnLock, false);
+            btnLock.setAttribute('aria-pressed', 'false');
+            btnLock.setAttribute('aria-label', '锁定盘面');
+            btnLock.title = '锁定盘面';
+
+            const headingCluster = document.createElement('div');
+            headingCluster.className = 'compass-heading-cluster';
+
+            const degreeEl = document.createElement('span');
+            degreeEl.className = 'compass-degree-readout';
+            degreeEl.setAttribute('aria-live', 'polite');
+            degreeEl.textContent = '0.0°';
+
+            const btnCal = document.createElement('button');
+            btnCal.type = 'button';
+            btnCal.className = 'compass-cal-btn';
+            btnCal.textContent = '校准';
+            btnCal.title = '偏差修正与权限说明';
+
+            headingCluster.appendChild(btnLock);
+            headingCluster.appendChild(degreeEl);
+            headingCluster.appendChild(btnCal);
+            toolbar.appendChild(headingCluster);
+
+            function effectiveSensorHeading() {
+                return normHeadingDeg(heading + calibration);
+            }
+
+            function effectiveManualHeading() {
+                return normHeadingDeg(manualHeading + calibration);
+            }
+
+            function resolveDisplayHeading() {
+                if (locked) return lockedHeading;
+                if (simulateActive) return effectiveManualHeading();
+                if (active) return effectiveSensorHeading();
+                return effectiveManualHeading();
+            }
+
+            function syncSimSliderFromHeading() {
+                if (!simSlider || simSliderDragging) return;
+                const bare = normHeadingDeg(resolveDisplayHeading() - calibration);
+                simSlider.value = bare.toFixed(1);
+            }
+
+            function applySimHeading(bareDeg) {
+                simulateActive = true;
+                manualHeading = normHeadingDeg(Number(bareDeg) || 0);
+                if (locked) lockedHeading = effectiveManualHeading();
+                applyDialRotation();
+            }
+
+            function formatDegreeOneDecimal(h) {
+                return `${h.toFixed(1)}°`;
+            }
+
+            function applyDialRotation() {
+                const h = resolveDisplayHeading();
+                dial.setAttribute(
+                    'transform',
+                    `rotate(${(-h).toFixed(2)} ${CX} ${CY})`
+                );
+                degreeEl.textContent = formatDegreeOneDecimal(h);
+                syncSimSliderFromHeading();
+                syncJiugongLabelsUpright(h);
+            }
+
+            function initSimulateControls() {
+                const wrap = document.getElementById('compass-simulate-wrap');
+                if (!wrap) return;
+
+                const label = document.createElement('span');
+                label.className = 'compass-simulate-label';
+                label.textContent = '试方位';
+
+                simSlider = document.createElement('input');
+                simSlider.type = 'range';
+                simSlider.className = 'compass-simulate-range';
+                simSlider.min = '0';
+                simSlider.max = '360';
+                simSlider.step = '0.1';
+                simSlider.value = '0';
+                simSlider.setAttribute('aria-label', '拖动试转盘面方位');
+
+                const btnMinus = document.createElement('button');
+                btnMinus.type = 'button';
+                btnMinus.className = 'compass-simulate-nudge';
+                btnMinus.textContent = '−1°';
+                const btnPlus = document.createElement('button');
+                btnPlus.type = 'button';
+                btnPlus.className = 'compass-simulate-nudge';
+                btnPlus.textContent = '+1°';
+
+                wrap.appendChild(label);
+                wrap.appendChild(btnMinus);
+                wrap.appendChild(simSlider);
+                wrap.appendChild(btnPlus);
+
+                simSlider.addEventListener('pointerdown', () => { simSliderDragging = true; });
+                simSlider.addEventListener('pointerup', () => { simSliderDragging = false; });
+                simSlider.addEventListener('pointercancel', () => { simSliderDragging = false; });
+                simSlider.addEventListener('input', () => applySimHeading(simSlider.value));
+
+                btnMinus.addEventListener('click', () => {
+                    const v = normHeadingDeg(Number(simSlider.value) - 1);
+                    simSlider.value = v.toFixed(1);
+                    applySimHeading(v);
+                });
+                btnPlus.addEventListener('click', () => {
+                    const v = normHeadingDeg(Number(simSlider.value) + 1);
+                    simSlider.value = v.toFixed(1);
+                    applySimHeading(v);
+                });
+            }
+
+            btnLock.addEventListener('click', () => {
+                if (locked) {
+                    locked = false;
+                    setCompassLockButtonVisual(btnLock, false);
+                    btnLock.setAttribute('aria-pressed', 'false');
+                    btnLock.setAttribute('aria-label', '锁定盘面');
+                    btnLock.title = '锁定盘面';
+                } else {
+                    lockedHeading = resolveDisplayHeading();
+                    locked = true;
+                    setCompassLockButtonVisual(btnLock, true);
+                    btnLock.setAttribute('aria-pressed', 'true');
+                    btnLock.setAttribute('aria-label', '取消锁定');
+                    btnLock.title = '取消锁定';
+                }
+                applyDialRotation();
+            });
+
+            function onOrientation(e) {
+                if (locked) return;
+                const h = readHeadingFromOrientationEvent(e);
+                if (h == null) return;
+                heading = h;
+                applyDialRotation();
+            }
+
+            function stopListening() {
+                window.removeEventListener('deviceorientation', onOrientation, true);
+                window.removeEventListener('deviceorientationabsolute', onOrientation, true);
+            }
+
+            function startListening() {
+                stopListening();
+                window.addEventListener('deviceorientation', onOrientation, true);
+                window.addEventListener('deviceorientationabsolute', onOrientation, true);
+            }
+
+            async function requestOrientationPermission() {
+                const DO = window.DeviceOrientationEvent;
+                if (DO && typeof DO.requestPermission === 'function') {
+                    const res = await DO.requestPermission();
+                    return res === 'granted';
+                }
+                return true;
+            }
+
+            function openCompassHelpModal() {
+                const backdrop = document.createElement('div');
+                backdrop.className = 'luopan-modal-backdrop';
+                const panel = document.createElement('div');
+                panel.className = 'luopan-modal-panel';
+                panel.innerHTML = `
+<h2>盘面随动与校准</h2>
+<p>红色天心十字<strong>固定不动</strong>，开启随动后<strong>仅盘面旋转</strong>，与手机实际朝向一致（0° 子山在北）。</p>
+<h3>权限</h3>
+<ul>
+<li>手机浏览器（尤其 iOS Safari）在首次点击页面或「校准」时<strong>允许使用方向传感器</strong>；部分安卓需打开「方位/传感器」权限。</li>
+<li>部署到<strong>微信小程序</strong>时，需在用罗盘接口前调用授权（如 <code>wx.startCompass</code>、位置相关接口按平台文档），与本页逻辑分离，由小程序侧弹系统授权框。</li>
+</ul>
+<h3>校准</h3>
+<p>若盘面与实物罗盘差固定角度，在此输入<strong>校准偏移</strong>（度，顺时针为正）：显示方位 = 传感器读数 + 偏移。保存后写入本机浏览器本地。</p>
+<label style="display:block;margin:0.6rem 0 0.25rem;font-size:0.8rem;color:rgba(255,255,255,0.85)">校准偏移（°）</label>
+<input type="number" id="compass-cal-input" step="0.1" value="${calibration.toFixed(1)}" style="width:100%;padding:0.35rem 0.5rem;border-radius:6px;border:1px solid #444;background:#2a2a2a;color:#eee;font-size:0.85rem" />
+<p style="margin-top:0.55rem;font-size:0.72rem;color:rgba(255,255,255,0.65)">提示：可在子山对准实地北方后，微调偏移直至子中与十字对准；或用手机系统「指南针」先校准再使用。</p>`;
+                const closeBtn = document.createElement('button');
+                closeBtn.type = 'button';
+                closeBtn.className = 'luopan-modal-close';
+                closeBtn.textContent = '保存并关闭';
+                panel.appendChild(closeBtn);
+                backdrop.appendChild(panel);
+                const remove = () => backdrop.remove();
+                closeBtn.addEventListener('click', () => {
+                    const input = panel.querySelector('#compass-cal-input');
+                    if (input) {
+                        calibration = Number(input.value) || 0;
+                        try {
+                            localStorage.setItem(COMPASS_CAL_STORAGE_KEY, String(calibration));
+                        } catch (_) { /* ignore */ }
+                    }
+                    applyDialRotation();
+                    remove();
+                });
+                backdrop.addEventListener('click', e => { if (e.target === backdrop) remove(); });
+                document.body.appendChild(backdrop);
+            }
+
+            btnCal.addEventListener('click', openCompassHelpModal);
+
+            async function setFollowing(on, { requestPerm = true } = {}) {
+                if (!on) {
+                    if (active) manualHeading = normHeadingDeg(heading);
+                    active = false;
+                    stopListening();
+                    applyDialRotation();
+                    return true;
+                }
+                if (requestPerm) {
+                    const ok = await requestOrientationPermission();
+                    if (!ok) {
+                        openCompassHelpModal();
+                        return false;
+                    }
+                }
+                active = true;
+                startListening();
+                applyDialRotation();
+                return true;
+            }
+
+            let orientBootstrapped = false;
+            async function bootstrapOrientationFromUserGesture() {
+                if (orientBootstrapped || locked) return;
+                orientBootstrapped = true;
+                await setFollowing(true);
+            }
+
+            const api = {
+                syncDialAfterRender: applyDialRotation,
+                async setActive(on) {
+                    return setFollowing(!!on);
+                },
+                getCalibration: () => calibration,
+                setCalibration(deg) {
+                    calibration = Number(deg) || 0;
+                    try {
+                        localStorage.setItem(COMPASS_CAL_STORAGE_KEY, String(calibration));
+                    } catch (_) { /* ignore */ }
+                    if (locked) {
+                        lockedHeading = normHeadingDeg(lockedHeading);
+                    }
+                    applyDialRotation();
+                },
+                getDisplayHeading: () => resolveDisplayHeading(),
+                isLocked: () => locked,
+                setLocked(on) {
+                    if (!!on !== locked) btnLock.click();
+                },
+                setManualHeading(deg) {
+                    manualHeading = normHeadingDeg(Number(deg) || 0);
+                    if (locked) lockedHeading = effectiveManualHeading();
+                    applyDialRotation();
+                },
+                /** 供小程序 WebView / SDK 注入真北航向（度，顺时针） */
+                setExternalHeading(deg) {
+                    if (locked) return;
+                    heading = normHeadingDeg(deg);
+                    if (!active) active = true;
+                    applyDialRotation();
+                }
+            };
+
+            initSimulateControls();
+            applyDialRotation();
+
+            const needsGesture =
+                window.DeviceOrientationEvent
+                && typeof window.DeviceOrientationEvent.requestPermission === 'function';
+
+            if (needsGesture) {
+                const onFirstGesture = () => {
+                    bootstrapOrientationFromUserGesture();
+                };
+                document.body.addEventListener('pointerdown', onFirstGesture, { once: true, passive: true });
+                btnCal.addEventListener('click', onFirstGesture, { once: true });
+            } else {
+                setFollowing(true, { requestPerm: false });
+            }
+
+            return api;
+        }
+
+        function initCompassPanZoom() {
+            const viewport = document.getElementById('compass-viewport');
+            const svg = document.getElementById('luopan');
+            if (!viewport || !svg) return null;
+
+            let userZoom = 1;
+            let panU = 0;
+            let panV = 0;
+            const minZoom = 0.25;
+            const maxZoom = 12;
+
+            function applyViewBoxFromZoom() {
+                const b = baseViewBox;
+                const w = b.w / userZoom;
+                const h = b.h / userZoom;
+                const x = b.cx + panU - w / 2;
+                const y = b.cy + panV - h / 2;
+                svg.setAttribute('viewBox', `${x} ${y} ${w} ${h}`);
+            }
+
+            function svgPointFromClient(clientX, clientY) {
+                const pt = svg.createSVGPoint();
+                pt.x = clientX;
+                pt.y = clientY;
+                const m = svg.getScreenCTM();
+                if (!m) return { x: baseViewBox.cx, y: baseViewBox.cy };
+                const p = pt.matrixTransform(m.inverse());
+                return { x: p.x, y: p.y };
+            }
+
+            function zoomAt(clientX, clientY, factor) {
+                const b = baseViewBox;
+                const svgP = svgPointFromClient(clientX, clientY);
+                const w0 = b.w / userZoom;
+                const h0 = b.h / userZoom;
+                const x0 = b.cx + panU - w0 / 2;
+                const y0 = b.cy + panV - h0 / 2;
+                const nextZoom = Math.min(maxZoom, Math.max(minZoom, userZoom * factor));
+                const w1 = b.w / nextZoom;
+                const h1 = b.h / nextZoom;
+                const fx = (svgP.x - x0) / w0;
+                const fy = (svgP.y - y0) / h0;
+                const x1 = svgP.x - fx * w1;
+                const y1 = svgP.y - fy * h1;
+                userZoom = nextZoom;
+                panU = (x1 + w1 / 2) - b.cx;
+                panV = (y1 + h1 / 2) - b.cy;
+                applyViewBoxFromZoom();
+            }
+
+            function fitToView() {
+                userZoom = 1;
+                panU = 0;
+                panV = 0;
+                applyViewBoxFromZoom();
+            }
+
+            function syncBaseViewBox() {
+                const ratioOld = userZoom;
+                const w0 = baseViewBox.w / ratioOld;
+                const panScale = w0 > 0 ? (baseViewBox.w / userZoom) / w0 : 1;
+                if (panScale !== 1 && userZoom !== 1) {
+                    panU *= panScale;
+                    panV *= panScale;
+                }
+                applyViewBoxFromZoom();
+            }
+
+            viewport.addEventListener('wheel', e => {
+                e.preventDefault();
+                zoomAt(e.clientX, e.clientY, Math.pow(1.0012, -e.deltaY));
+            }, { passive: false });
+
+            let dragging = false;
+            let dragOrigin = null;
+            let panOrigin = null;
+
+            viewport.addEventListener('pointerdown', e => {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                dragging = true;
+                viewport.classList.add('is-dragging');
+                dragOrigin = { x: e.clientX, y: e.clientY };
+                panOrigin = { u: panU, v: panV };
+                viewport.setPointerCapture(e.pointerId);
+            });
+
+            viewport.addEventListener('pointermove', e => {
+                if (!dragging || !dragOrigin || !panOrigin) return;
+                const w = baseViewBox.w / userZoom;
+                const scale = w / viewport.clientWidth;
+                panU = panOrigin.u - (e.clientX - dragOrigin.x) * scale;
+                panV = panOrigin.v - (e.clientY - dragOrigin.y) * scale;
+                applyViewBoxFromZoom();
+            });
+
+            const endDrag = e => {
+                dragging = false;
+                viewport.classList.remove('is-dragging');
+                dragOrigin = null;
+                panOrigin = null;
+                if (e && e.pointerId != null) {
+                    try { viewport.releasePointerCapture(e.pointerId); } catch (_) { /* noop */ }
+                }
+            };
+            viewport.addEventListener('pointerup', endDrag);
+            viewport.addEventListener('pointercancel', endDrag);
+
+            let pinchStartDist = 0;
+            let pinchStartZoom = 1;
+
+            function touchDist(touches) {
+                const dx = touches[0].clientX - touches[1].clientX;
+                const dy = touches[0].clientY - touches[1].clientY;
+                return Math.hypot(dx, dy);
+            }
+
+            function touchMidClient(touches) {
+                return {
+                    x: (touches[0].clientX + touches[1].clientX) / 2,
+                    y: (touches[0].clientY + touches[1].clientY) / 2
+                };
+            }
+
+            viewport.addEventListener('touchstart', e => {
+                if (e.touches.length === 2) {
+                    pinchStartDist = touchDist(e.touches);
+                    pinchStartZoom = userZoom;
+                }
+            }, { passive: true });
+
+            viewport.addEventListener('touchmove', e => {
+                if (e.touches.length === 2 && pinchStartDist > 0) {
+                    e.preventDefault();
+                    const dist = touchDist(e.touches);
+                    const mid = touchMidClient(e.touches);
+                    const targetZoom = Math.min(maxZoom, Math.max(minZoom, pinchStartZoom * (dist / pinchStartDist)));
+                    const factor = targetZoom / userZoom;
+                    zoomAt(mid.x, mid.y, factor);
+                }
+            }, { passive: false });
+
+            viewport.addEventListener('touchend', e => {
+                if (e.touches.length < 2) pinchStartDist = 0;
+            });
+
+            let lastTap = 0;
+            viewport.addEventListener('touchend', e => {
+                if (e.touches.length > 0) return;
+                const now = Date.now();
+                if (now - lastTap < 300) fitToView();
+                lastTap = now;
+            });
+
+            const api = { fitToView, syncBaseViewBox };
+            window.addEventListener('resize', () => fitToView());
+            applyViewBoxFromZoom();
+            return api;
+        }
+
+        initLayerToolbar();
+        window.CompassPanZoom = initCompassPanZoom();
+        window.CompassOrientation = initCompassOrientation();
+        Object.assign(window.Luopan, {
+            setCompassFollowing(on) {
+                window.CompassOrientation?.setActive(!!on);
+            },
+            setCompassCalibration(deg) {
+                window.CompassOrientation?.setCalibration(deg);
+            },
+            setCompassHeading(deg) {
+                window.CompassOrientation?.setExternalHeading(deg);
+            },
+            setCompassManualHeading(deg) {
+                window.CompassOrientation?.setManualHeading(deg);
+            },
+            setCompassLocked(on) {
+                window.CompassOrientation?.setLocked(!!on);
+            },
+            getCompassDisplayHeading() {
+                return window.CompassOrientation?.getDisplayHeading() ?? 0;
+            }
+        });
+        renderLuopan();
+    </script>
+</body>
+</html>
